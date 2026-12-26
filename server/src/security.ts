@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { id, type Role } from "@freshnest/shared";
-import { User } from "./models.js";
+import { Session, User } from "./models.js";
 import type { RequestHandler } from "express";
 export const config = z
   .object({
@@ -12,6 +12,9 @@ export const config = z
       .refine((s) => /^https?:/.test(s) && new URL(s).origin === s),
     MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\/.+/),
     JWT_SECRET: z.string().min(32),
+    GOOGLE_CLIENT_ID: z.string().trim().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().trim().optional(),
+    GOOGLE_REDIRECT_URI: z.string().trim().optional(),
   })
   .refine(
     (c) =>
@@ -26,19 +29,28 @@ export const cookieOptions = (c: Config) => ({
   maxAge: 900000,
 });
 const claims = { issuer: "freshnest", audience: "freshnest-web" };
-export function issueToken(c: Config, sub: string, version: number) {
-  return jwt.sign({ sub: id.parse(sub), version }, c.JWT_SECRET, {
+export async function issueToken(c: Config, sub: string, version: number) {
+  const session = await Session.create({
+    user: id.parse(sub),
+    expiresAt: new Date(Date.now() + cookieOptions(c).maxAge),
+  });
+  return jwt.sign({ sub, version, jti: session.id }, c.JWT_SECRET, {
     ...claims,
     algorithm: "HS256",
     expiresIn: 900,
   });
 }
-export async function principal(c: Config, token: unknown) {
+export async function activeSession(c: Config, token: unknown) {
   if (typeof token !== "string") return null;
   let payload;
   try {
     payload = z
-      .object({ sub: id, version: z.int().nonnegative(), exp: z.int() })
+      .object({
+        sub: id,
+        jti: id,
+        version: z.int().nonnegative(),
+        exp: z.int(),
+      })
       .parse(
         jwt.verify(token, c.JWT_SECRET, {
           ...claims,
@@ -49,12 +61,26 @@ export async function principal(c: Config, token: unknown) {
   } catch {
     return null;
   }
+  if (
+    !(await Session.exists({
+      _id: payload.jti,
+      user: payload.sub,
+      expiresAt: { $gt: new Date() },
+    }))
+  )
+    return null;
   const account = await User.findOne({
     _id: payload.sub,
     sessionVersion: payload.version,
     active: true,
   }).select("role");
-  return account ? { id: account.id, role: account.role } : null;
+  return account?.role
+    ? { id: account.id as string, role: account.role, sessionId: payload.jti }
+    : null;
+}
+export async function principal(c: Config, token: unknown) {
+  const session = await activeSession(c, token);
+  return session ? { id: session.id, role: session.role } : null;
 }
 export class ApiError extends Error {
   constructor(
@@ -66,7 +92,7 @@ export class ApiError extends Error {
 }
 export function authorize(c: Config, ...allowed: Role[]): RequestHandler {
   return async (req, res, next) => {
-    const user = await principal(c, req.cookies.session);
+    const user = await activeSession(c, req.cookies.session);
     if (!user) throw new ApiError(401, "UNAUTHORIZED");
     if (allowed.length && !allowed.includes(user.role))
       throw new ApiError(403, "FORBIDDEN");

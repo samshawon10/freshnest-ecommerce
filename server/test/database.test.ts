@@ -1,18 +1,14 @@
 import { it, expect, beforeAll, afterAll } from "vitest";
-import { MongoMemoryReplSet } from "mongodb-memory-server-core";
+import { isolatedDatabase } from "./isolated.js";
 import mongoose from "mongoose";
-import { connect, deductStock } from "../src/db.js";
+import { deductStock } from "../src/db.js";
 import { seedDevelopment } from "../src/fixtures.js";
 import { User, Product, Category, InventoryMovement } from "../src/models.js";
 import { products } from "@freshnest/shared";
 import { randomUUID } from "node:crypto";
-let db: MongoMemoryReplSet;
+let db: Awaited<ReturnType<typeof isolatedDatabase>>;
 beforeAll(async () => {
-  db = await MongoMemoryReplSet.create({
-    binary: { version: "8.2.11" },
-    replSet: { count: 1 },
-  });
-  await connect(db.getUri("freshnest_test"));
+  db = await isolatedDatabase("test");
 });
 afterAll(async () => {
   await mongoose.disconnect();
@@ -62,7 +58,7 @@ it("serves health and checks current account role and session version", async ()
     passwordHash: "$2b$12$" + "a".repeat(53),
   });
   try {
-    const token = issueToken(c, account.id, 0);
+    const token = await issueToken(c, account.id, 0);
     expect(await principal(c, token)).toEqual({
       id: account.id,
       role: "customer",

@@ -38,7 +38,22 @@ export const User = model(
         unique: true,
         match: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
       },
-      passwordHash: { ...str, select: false, match: /^\$2[aby]\$\d\d\$.{53}$/ },
+      googleSub: {
+        type: String,
+        unique: true,
+        sparse: true,
+        select: false,
+        minlength: 1,
+        maxlength: 255,
+      },
+      passwordHash: {
+        ...str,
+        required: function (this: { googleSub?: string }) {
+          return !this.googleSub;
+        },
+        select: false,
+        match: /^\$2[aby]\$\d\d\$.{53}$/,
+      },
       role: { type: String, enum: roles, default: "customer" },
       active,
       sessionVersion: { ...integer, default: 0 },
@@ -235,4 +250,25 @@ export const InventoryMovement = model(
     },
     options,
   ).index({ product: 1, createdAt: -1 }),
+);
+
+const expiresAt = { type: Date, required: true, expires: 0 } as const;
+export const Session = model(
+  "Session",
+  new Schema({ user, expiresAt }, options),
+);
+export const OAuthAttempt = model(
+  "OAuthAttempt",
+  new Schema(
+    {
+      stateHash: { ...str, unique: true },
+      browserHash: str,
+      nonceHash: str,
+      expiresAt,
+      linkSession: String,
+      claimedAt: Date,
+      codeHash: { type: String, unique: true, sparse: true },
+    },
+    options,
+  ),
 );

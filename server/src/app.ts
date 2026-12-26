@@ -1,3 +1,6 @@
+import { summaryQuery } from "@freshnest/shared";
+import { summarize } from "./modules/admin/summary.js";
+import { authentication } from "./modules/auth/router.js";
 import { planner } from "./modules/basket/router.js";
 import express, { type ErrorRequestHandler } from "express";
 import { createServer } from "node:http";
@@ -8,7 +11,13 @@ import cookieParser from "cookie-parser";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { ZodError } from "zod";
-import { ApiError, principal, type Config } from "./security.js";
+import {
+  authorize,
+  validate,
+  ApiError,
+  principal,
+  type Config,
+} from "./security.js";
 function suspicious(value: unknown): boolean {
   return (
     !!value &&
@@ -63,6 +72,18 @@ export function createApp(c: Config) {
       throw new ApiError(503, "DATABASE_UNAVAILABLE");
     res.json({ data: { status: "ok" } });
   });
+  app.use("/api/v1", authentication(c));
+  app.get(
+    "/api/v1/admin/summary",
+    authorize(c, "admin"),
+    validate(summaryQuery, "query"),
+    async (_req, res) => {
+      res.set("Cache-Control", "private, no-store");
+      res.json({
+        data: await summarize(Number(res.locals.query.days) as 7 | 30 | 90),
+      });
+    },
+  );
   app.use("/api/v1/basket", planner);
   app.use(() => {
     throw new ApiError(404, "NOT_FOUND");

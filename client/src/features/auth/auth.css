@@ -1,0 +1,189 @@
+.store .identityLink {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 750;
+  color: var(--green);
+  min-height: 44px;
+}
+.store:has(.authFrame) {
+  background: var(--color-cream);
+}
+.authWait {
+  padding: 6rem 0;
+}
+.authFrame {
+  display: grid;
+  grid-template-columns: 42% minmax(0, 1fr);
+  margin: clamp(24px, 4vw, 60px) auto;
+  max-width: 1000px;
+  background: white;
+  border-radius: 26px;
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+.authArt {
+  position: relative;
+  background: #e6efd6;
+  overflow: hidden;
+}
+.authArt img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 57% center;
+}
+.authArt div {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  bottom: 24px;
+  left: 24px;
+  background: white;
+  border-radius: 24px;
+  padding: 12px 18px;
+  color: var(--green);
+  font-weight: 750;
+}
+.authCard {
+  padding: clamp(30px, 4vw, 60px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.authCard h1 {
+  font-size: clamp(28px, 3vw, 42px);
+  letter-spacing: -0.055em;
+  color: var(--green);
+}
+.authCard p,
+.authCard small,
+.divider {
+  color: var(--muted);
+}
+.authCard p:first-of-type {
+  margin-top: -8px;
+}
+.authCard p a {
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--green);
+}
+.authCard label {
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 0;
+}
+.authCard input {
+  min-width: 0;
+  width: 100%;
+  height: 48px;
+  border-color: #bfccbf;
+  font-size: 16px;
+  font-weight: 500;
+}
+.authCard input[aria-invalid="true"] {
+  border-color: #a43629;
+}
+.passwordField {
+  position: relative;
+}
+.passwordField input {
+  padding-right: 46px;
+}
+.passwordField button {
+  position: absolute;
+  top: 30px;
+  right: 2px;
+  height: 46px;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+}
+.authCard small {
+  display: block;
+  font-size: 13px;
+  margin-top: -8px;
+}
+.passwordField small {
+  margin-top: 6px;
+}
+.authCard button:not(.passwordField button) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 48px;
+  border-radius: 12px;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+.divider:before,
+.divider:after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--edge);
+}
+.googleButton {
+  border: 1px solid #bfccbf;
+  font-weight: 700;
+}
+.googleButton span {
+  font-weight: 850;
+  font-size: 19px;
+}
+.googleButton:disabled {
+  background: #f3f5f2;
+  color: var(--muted);
+}
+@media (max-width: 1100px) {
+  .store .city {
+    display: none;
+  }
+}
+@media (max-width: 850px) {
+  .authFrame {
+    grid-template-columns: 32% minmax(0, 1fr);
+  }
+  .authArt div {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .authFrame {
+    display: block;
+    border-radius: 20px;
+  }
+  .authArt {
+    height: 120px;
+  }
+  .authCard {
+    padding: 24px 20px;
+  }
+  .identityLink span {
+    display: none;
+  }
+  .store .identityLink {
+    justify-content: center;
+    min-width: 30px;
+  }
+}
+@media (max-width: 355px) {
+  .store .top .brand {
+    font-size: 19px;
+  }
+  .top .brand svg {
+    width: 25px;
+  }
+}

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { AuthPage, AccountLink } from "../auth/AuthPage";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Navigate, Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -22,7 +23,8 @@ import { ProductImage, Empty, Loading, ErrorState } from "../../ui";
 import { photo, handoff, loadOptions } from "../basket/service";
 import { Planner } from "../basket/Planner";
 
-function Brand() {
+const Admin = lazy(() => import("../admin/AdminLayout"));
+export function Brand() {
   return (
     <Link to="/" className="brand" aria-label="FreshNest home">
       <svg aria-hidden viewBox="0 0 46 46" width="44" height="44">
@@ -49,6 +51,11 @@ function Brand() {
 export function Store() {
   const location = useLocation(),
     navigate = useNavigate();
+  const auth = ["/login", "/register", "/account", "/account/admin"].includes(
+    location.pathname,
+  );
+  const admin =
+    location.pathname === "/admin" || location.pathname.startsWith("/admin/");
   const planning = location.pathname === "/basket";
   const [menu, setMenu] = useState(false),
     [search, setSearch] = useState("");
@@ -67,6 +74,7 @@ export function Store() {
   const data = useQuery({
     queryKey: ["basket", "options"],
     queryFn: loadOptions,
+    enabled: !admin,
     refetchOnWindowFocus: false,
   });
   const options = data.data;
@@ -88,13 +96,25 @@ export function Store() {
   useEffect(() => {
     setMenu(false);
     setSearch(term);
-    document.title = planning
-      ? "Smart Basket · FreshNest"
-      : "FreshNest · Fresh groceries in Bangladesh";
+    document.title = admin
+      ? "Admin · FreshNest"
+      : auth
+        ? "Account · FreshNest"
+        : planning
+          ? "Smart Basket · FreshNest"
+          : "FreshNest · Fresh groceries in Bangladesh";
     if (location.hash)
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
-  }, [location, planning, term, !!options]);
+  }, [location, auth, planning, term, !!options]);
+  if (location.pathname === "/account/admin")
+    return <Navigate replace to="/admin" />;
+  if (admin)
+    return (
+      <Suspense fallback={<Loading />}>
+        <Admin />
+      </Suspense>
+    );
   const categoryLink = (id: string) => "/?category=" + id + "#featured";
   const update = (b: Basket) => {
     if (sent) setSend(() => handoff());
@@ -181,6 +201,7 @@ export function Store() {
               <small>Shopping in</small>Dhaka, BD
             </div>
           </div>
+          <AccountLink />
           <Link
             aria-label={"My basket, " + input.items.length + " products"}
             className="action basketLink"
@@ -201,7 +222,10 @@ export function Store() {
               <Grid2X2 size={18} />
               All categories <ChevronDown size={16} />
             </button>
-            <Link className={!planning && !deals ? "current" : ""} to="/">
+            <Link
+              className={!auth && !planning && !deals ? "current" : ""}
+              to="/"
+            >
               Home
             </Link>
             <Link to="/#featured">Shop groceries</Link>
@@ -244,7 +268,9 @@ export function Store() {
         )}
       </header>
       <main id="main" aria-label="FreshNest" className="shell">
-        {planning ? (
+        {auth ? (
+          <AuthPage key={location.pathname} />
+        ) : planning ? (
           options ? (
             <Planner
               {...{

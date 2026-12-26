@@ -85,3 +85,48 @@ export const formatBDT = (n: number) =>
   "৳" + money.parse(n).toLocaleString(locale);
 export * from "./fixtures.js";
 export * from "./planning.js";
+
+export const accountEmail = z.string().trim().toLowerCase().max(200).email();
+const password = z
+  .string()
+  .min(12, "Use at least 12 characters.")
+  .max(72)
+  .refine(
+    (s) => new TextEncoder().encode(s).length <= 72,
+    "Use at most 72 UTF-8 bytes.",
+  );
+export const login = z.strictObject({ email: accountEmail, password });
+export const registration = login.extend({
+  name: z.string().trim().min(1, "Enter your name.").max(200),
+});
+export type Profile = { id: string; name: string; email: string; role: Role };
+
+export const summaryQuery = z.strictObject({
+  days: z.enum(["7", "30", "90"]).default("30"),
+});
+export type SummaryDays = 7 | 30 | 90;
+export type AdminSummary = {
+  days: SummaryDays;
+  orders: number;
+  revenue: number;
+  gross: number;
+  previous: { orders: number; revenue: number } | null;
+  customers: number;
+  products: number;
+  active: number;
+  available: number;
+  threshold: number;
+  lowStockCount: number;
+  outOfStock: number;
+  daily: { date: string; orders: number; revenue: number; gross: number }[];
+  statuses: Record<keyof typeof orderFlow, number>;
+  recent: {
+    id: string;
+    createdAt: string;
+    status: keyof typeof orderFlow;
+    total: number;
+    method: (typeof methods)[number];
+    settled: boolean;
+  }[];
+  top: { id: string; name: string; units: number }[];
+};
