@@ -1,0 +1,87 @@
+import { z } from "zod";
+export const units = ["kg", "g", "litre", "ml", "piece", "pack"] as const;
+export const roles = ["customer", "admin"] as const;
+export const diets = [
+  "vegetarian",
+  "vegan",
+  "gluten-free",
+  "dairy-free",
+] as const;
+export const orderFlow = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["packed", "cancelled"],
+  packed: ["shipped"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+} as const;
+export const paymentFlow = {
+  pending: ["paid", "failed"],
+  paid: ["refunded"],
+  failed: [],
+  refunded: [],
+} as const;
+export const methods = ["cod", "sslcommerz"] as const;
+export const movementKinds = [
+  "receipt",
+  "sale",
+  "release",
+  "adjustment",
+] as const;
+export const chatStates = ["open", "closed"] as const;
+export const id = z.string().regex(/^[a-f0-9]{24}$/);
+export const money = z.int().nonnegative();
+export const quantity = z.int().min(1).max(999);
+export const line = z.strictObject({ productId: id, quantity });
+export const lines = z
+  .array(line)
+  .min(1)
+  .max(100)
+  .refine(
+    (xs) => new Set(xs.map((x) => x.productId)).size === xs.length,
+    "Duplicate product",
+  );
+export const basket = z.strictObject({
+  budget: money.positive(),
+  diet: z.array(z.enum(diets)),
+  items: lines.or(z.tuple([])),
+});
+export const transfer = z.strictObject({ requestId: z.uuid(), items: lines });
+export const pagination = z.strictObject({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export const product = z
+  .strictObject({
+    name: z.string().trim().min(1).max(120),
+    slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+    categoryId: id,
+    unit: z.enum(units),
+    size: z.number().positive(),
+    price: money.positive(),
+    discount: money,
+    stock: z.int().nonnegative(),
+    diet: z.array(z.enum(diets)),
+    image: z.string().regex(/^\/images\/[\w-]+\.(webp|avif|svg)$/),
+    active: z.boolean(),
+  })
+  .refine((p) => p.discount < p.price);
+export type ProductDTO = z.infer<typeof product> & { id: string };
+export type Transfer = z.infer<typeof transfer>;
+export type Basket = z.infer<typeof basket>;
+export type Role = (typeof roles)[number];
+export type Result<T> =
+  | { data: T; meta?: { page: number; limit: number; total: number } }
+  | {
+      error: {
+        code: string;
+        message: string;
+        fields?: Record<string, string[]>;
+      };
+    };
+export const locale = "en-BD",
+  timeZone = "Asia/Dhaka";
+export const formatBDT = (n: number) =>
+  "৳" + money.parse(n).toLocaleString(locale);
+export * from "./fixtures.js";
+export * from "./planning.js";

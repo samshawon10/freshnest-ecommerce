@@ -1,0 +1,28 @@
+{
+  "name": "freshnest",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w server && npm run build -w client",
+    "pretest": "npm run build -w shared",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "seed": "npm run seed -w server"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "24",
+    "prettier": "^3.10.3",
+    "typescript": "5",
+    "vitest": "4"
+  }
+}

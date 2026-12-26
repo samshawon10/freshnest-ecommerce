@@ -1,0 +1,24 @@
+# FreshNest engineering agreement
+
+Build a responsive Bangladesh grocery store. Use Node 24, npm workspaces, TypeScript ESM, React/Vite, Tailwind, Lucide, React Router, TanStack Query, React Hook Form with Zod, Express REST, Socket.IO and Mongoose/MongoDB. Keep one API process. No Supabase, PostgreSQL, paid APIs/services or extra microservices. Use local or free resources and sandbox payments only.
+
+## Responsibilities
+
+Each member independently prompts, implements and tests their own module against docs/api.md. Keep P00 limited to shared infrastructure. No placeholder feature endpoints. No pushes, deployment, conversation logging or report generation as part of foundation work.
+
+| Phase | Owner and scope | Dependencies and required interfaces |
+|---|---|---|
+| P01 | Member 1 owns architecture, MERN foundation, MongoDB design, global design system, homepage, navigation, footer, advanced Smart Grocery Basket, security audit, final integration and performance optimization | Extend client/src/main.tsx and theme.css. Use ProductDTO, Basket, basket, transfer, Transfer, Product and Category. Consume P02 reads and P04 transfer with P03 identity. |
+| P02 | Member 2 owns catalog, categories, details, search, filtering, sorting and pagination | Product, Category, product, ProductDTO, units, pagination and P05 writes. Link P03 reviews. |
+| P03 | Member 3 owns authentication, registration, login, profiles, addresses, ratings and reviews | User, Address, Review, roles, issueToken, cookieOptions, principal, authorize. Check P04 delivered Order for reviews. |
+| P04 | Member 4 owns cart, checkout, SSLCOMMERZ sandbox, COD, order processing and delivery tracking | Cart, Order, Payment, Address, InventoryMovement, lines, transfer, orderFlow, paymentFlow and server/src/db.ts deductStock. Consume P02 catalog and P03 identity. |
+| P05 | Member 5 owns admin dashboard, product CRUD, inventory management and real-time customer support | Product, Category, InventoryMovement, Conversation, Message, movementKinds, chatStates and authenticated io from server/src/app.ts createApp. Reuse P03 role and P04 order transitions. |
+| P06 | All five, coordinated by Member 1 | Integrate P01–05, verify complete journeys, accessibility, security, recovery and performance. |
+
+## Common files and boundaries
+
+- Import public schemas, Result, id, formatBDT and timeZone from @freshnest/shared (shared/src/index.ts). Use categories and products from shared/src/fixtures.ts via that entry point for development mocks. Never use fixtures as live data. Models live only in server/src/models.ts. Rebuild shared after edits.
+- Put features in client/src/features/<domain>/ and server/src/modules/<domain>/. PascalCase components and models, camelCase functions/fields, kebab-case routes and directories. Use .js local import extensions in server/shared. Mount routers in server/src/app.ts before the 404. Keep controllers thin, enforce business rules in services. No server imports in client. Use client/src/api.ts api<T>, client/src/ui.tsx primitives and client/src/theme.css tokens. Prefix query keys by domain, invalidate affected reads on writes and clear private caches on sign-out.
+- Use server/src/security.ts authorize, validate and ApiError. Parse strict allowlisted Zod objects for each input source, read parsed res.locals values only, scope by res.locals.user.id. Never spread raw requests into queries, accept client roles/prices, use arbitrary operators or expose hashes/secrets. Enforce docs/api.md transitions, access and transaction rules.
+- Coordinate shared contract changes with Member 1 and affected owners before merging. Update specs, schemas, fixtures and tests together, plan migrations before changing indexes. No duplicate types/models, blind index drops or shared database test writes.
+- Each module supplies Vitest unit and Supertest integration tests covering valid, invalid, unauthorized, cross-user and retry paths, RTL for UI states, Playwright for key journeys. Run npm run build, npm test and npm run e2e. See README.md and docs/operations.md for setup and verification. Never commit credentials, backups, customer data or chat transcripts.

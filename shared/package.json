@@ -1,0 +1,15 @@
+{
+  "name": "@freshnest/shared",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "zod": "4"
+  },
+  "devDependencies": {}
+}

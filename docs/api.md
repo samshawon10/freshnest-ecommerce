@@ -1,0 +1,83 @@
+# FreshNest v1 contracts
+
+P01 mounts health, basket options and basket recommendations. Other rows define integration contracts. Prefix every path with /api/v1. M is the member responsible. Public reads show active records only. Self means authenticated and scoped to the current user. Admin means server-verified admin. Participant means owning customer or assigned support admin. Deny by default. Conceal inaccessible object IDs with 404.
+
+Use UTF-8 JSON, ISO UTC timestamps displayed in Asia/Dhaka, lowercase 24-hex IDs, UUID requestId, integer BDT (৳), no floating money. All writes from browsers require exact configured Origin, session cookie where authenticated, application/json and X-FreshNest header value 1. Send {} for empty writes. Never mutate via GET. Query fields follow ? below, all others are JSON. A dash means no fields. Optional fields end in ?. Reject unknown fields. PATCH requires at least one allowed field.
+
+Return 200 (201 on creation) with {data:T}. Page<T> means {data:T[],meta:{page,limit,total}}. P expands to page? and limit? (1 and 20 by default, limit ≤100), stable sort with id tie-breaker. Done means {ok:true}. Errors use {error:{code,message,fields?}} with stable uppercase code and optional field-to-string-array map. Use 400 validation, 401 missing/expired session, 403 role/CSRF, 404 missing, 409 stock/duplicate/state conflict, 413 size, 415 format, 429 throttling, 500 generic failure, 503 unavailable. No raw exceptions. See Result<T>.
+
+## DTO fields
+
+Use explicit projections. Map _id to id and refs to <name>Id. Never return full database documents.
+
+- Profile {id,name,email,role}. AddressInput {recipient,phone,street,area,district,postcode}. Address adds id. Category {id,name,slug}. Product is ProductDTO. ProductInput is product schema without stock (new products start at zero). Price is list BDT per sale unit, discount is absolute BDT per unit. Net = price minus discount.
+- Line {productId,quantity}. Snapshot adds name,unit,size,unitPrice (net). Cart {id,items:Snapshot[],subtotal}. Basket and Transfer use shared schemas. Recommendation {items:Snapshot[],total,remainingBudget}. Order {id,items:Snapshot[],delivery:AddressInput,deliveryFee,total,status,method,createdAt,updatedAt}. Payment {id,orderId,transactionId,amount,currency,method,status}. Checkout {order:Order,payment:Payment,redirectUrl?:string}.
+- Review {id,productId,rating,body,createdAt}. Movement {id,productId,actorId,orderId?,kind,delta,key,createdAt}. Conversation {id,userId,agentId?,status,updatedAt}. Message {id,conversationId,senderId,body,createdAt}.
+
+| Method and path | M | Access | Input | Data |
+|---|---|---|---|---|
+| GET /health | 1 | Public | — | {status:"ok"} |
+| POST /auth/register | 3 | Public | name,email,password | Profile + session cookie |
+| POST /auth/login | 3 | Public | email,password | Profile + session cookie |
+| POST /auth/logout | 3 | Self | — | Done + clear cookie |
+| GET /me | 3 | Self | — | Profile |
+| PATCH /me | 3 | Self | name | Profile |
+| GET /addresses | 3 | Self | ?P | Page<Address> |
+| POST /addresses | 3 | Self | AddressInput | Address |
+| PATCH /addresses/:id | 3 | Self | partial AddressInput | Address |
+| DELETE /addresses/:id | 3 | Self | — | Done |
+| GET /categories | 2 | Public | ?P | Page<Category> |
+| GET /products | 2 | Public | ?P,q?,categoryId?,diet?,inStock?,minPrice?,maxPrice?,sort? (name,price,-price,newest) | Page<Product> |
+| GET /products/:id | 2 | Public | — | Product |
+| GET /basket/options | 1 | Public | — | Options {categories:Category[],products:Product[]} |
+| POST /basket/recommendations | 1 | Public | Basket body, ?household?,days?,mode? | Recommendation |
+| GET /cart | 4 | Self | — | Cart |
+| POST /cart/transfer | 4 | Self | Transfer | Cart |
+| PUT /cart/items/:productId | 4 | Self | quantity (absolute) | Cart |
+| DELETE /cart/items/:productId | 4 | Self | — | Cart |
+| POST /checkout | 4 | Self | addressId,method,requestId | Checkout |
+| GET /orders | 4 | Self | ?P | Page<Order> |
+| GET /orders/:id | 4 | Self | — | Order |
+| POST /orders/:id/cancel | 4 | Self | — | Order |
+| GET /orders/:id/payments | 4 | Self | ?P | Page<Payment> |
+| POST /payments/sslcommerz/ipn | 4 | Verified gateway | form tran_id,val_id,status,amount,currency | Done |
+| GET /products/:id/reviews | 3 | Public | ?P | Page<Review> |
+| POST /products/:id/reviews | 3 | Self, delivered buyer | orderId,rating,body | Review |
+| PATCH /reviews/:id | 3 | Self | rating?,body? | Review |
+| DELETE /reviews/:id | 3 | Self | — | Done |
+| GET /admin/summary | 5 | Admin | — | {orders,products,lowStockCount} |
+| GET /admin/products | 5 | Admin | ?P,q?,active? | Page<Product> |
+| POST /admin/categories | 5 | Admin | name,slug | Category |
+| PATCH /admin/categories/:id | 5 | Admin | name?,slug? | Category |
+| POST /admin/products | 5 | Admin | ProductInput | Product |
+| PATCH /admin/products/:id | 5 | Admin | partial ProductInput | Product |
+| DELETE /admin/products/:id | 5 | Admin | — | Done (deactivate) |
+| GET /admin/inventory | 5 | Admin | ?P,productId? | Page<Movement> |
+| POST /admin/inventory | 5 | Admin | productId,delta,kind,key | Movement |
+| GET /admin/orders | 4 | Admin | ?P,status? | Page<Order> |
+| PATCH /admin/orders/:id | 4 | Admin | status | Order |
+| POST /conversations | 5 | Self | — | Conversation |
+| GET /conversations | 5 | Self or admin queue | ?P,status? | Page<Conversation> |
+| PATCH /conversations/:id | 5 | Admin claim or participant close | action (claim,close) | Conversation |
+| GET /conversations/:id/messages | 5 | Participant | ?P | Page<Message> |
+| POST /conversations/:id/messages | 5 | Participant, open | body | Message |
+
+## Invariants and access
+
+- shared/src/index.ts owns enum values and allowed edges. Units kg, g, litre, ml, piece, pack describe positive pack size. Quantity and stock count whole packs. Diet tags vegetarian, vegan, gluten-free and dairy-free describe products. Verify real labels before publication. Search/filter/sort by net price with safe bounded literal search. Check referenced category and product activity. Use document validation on edits and conditional version updates to avoid conflicting writes.
+- Basket is editable client state (budget, dietary constraints and lines, initially empty). Recompute on edits. Send selected lines only to transfer once per click. In one transaction load the unique user cart, check requestId against transferKeys, merge by productId by adding quantities, validate final counts (1–999, ≤100 distinct), activity and stock, refresh server snapshots and persist key with cart. Return current cart on replay. Retry version collisions with a fresh read. Keep keys for the retry window (24h minimum, rotate with a dated ledger before high volume). Reject entire invalid transfer with 409. No reservation. Never trust displayed totals.
+- Checkout deduplicates by user and requestId. Within mongoose.connection.transaction, re-read owned address, cart and active products, reject changed prices for reconfirmation, call deductStock sequentially per distinct line with same session, throw on null to abort all. It conditionally decrements stock and records unique sale movement. Use returned prices, validated safe integer sums and server fee, persist frozen snapshots, order and pending payment and clear cart items together. Never do external calls inside retries. P05 uses guarded increments with bounds and unique movement key in same transaction. Receipt positive, adjustment signed nonzero, sale negative, release positive exactly once per cancelled order line. No direct stock edits.
+- Orders pending → confirmed → packed → shipped → delivered. Only pending/confirmed may cancel. Conditional writes must match prior status. COD may confirm unpaid, collect at delivery. Online orders confirm only on verified payment. Expire unpaid orders transactionally with stock release. Payments pending → paid or failed, paid → refunded after verified refund. Separate attempts have unique merchant transaction IDs. Prevent a second settlement by conditional order update within settlement transaction. Reconcile late or conflicting events before fulfillment.
+- P04 alone may mount the exact IPN POST before browser CSRF middleware, with bounded form parser, throttling and strict validation. No cookie authentication there. Verify against SSLCOMMERZ sandbox validation API over TLS using server-only store credentials. Match merchant, transaction, success status, currency BDT and exact amount (parse decimal strings losslessly). Unique validationId and conditional pending transition in same transaction. Return success for verified identical retries, reject mismatches. Browser redirects never settle payments. Do not store card information.
+- Roles customer/admin. P03 sets customer at registration, normalizes email, hashes with bcrypt cost 12 (12+ characters, ≤72 UTF-8 bytes), uses generic login errors and additional IP/account throttling. Set session via issueToken and cookieOptions. HS256, issuer/audience checked, 15 minutes, HTTP-only, SameSite Lax, Secure on HTTPS. Increment sessionVersion on logout, password or privilege change and clear same-path cookie. Load current active account and role each time. Keep secrets server-side. Terminate HTTPS at trusted proxy, preserve Origin, configure exact trusted proxy hops only for known topology.
+- P05 uses Socket.IO default namespace with same cookie and exact origin. Conversation open → closed. Claim atomically when unassigned. Client conversation:join {conversationId} requires fresh membership check. Write through REST only, emit message:created Message after persistence to authorized recipients. Recheck membership and session before private broadcasts, disconnect expired/revoked sockets and remove rooms on closure. Bound event rates and text length. Never log messages or tokens.
+
+## P01 planning context
+
+Basket and Transfer bodies are unchanged. Household and duration are separate optional query fields because the P00 Basket is strict. household accepts 1–20 (default 2), days 1–30 (default 7). mode defaults to plan. check returns exact selected lines with current snapshots, without adding products. Options is a temporary read-only projection of active categories and products for the planner and homepage until P02 delivers catalog reads. Stock zero may appear as sold out. Only active in-stock lines matching every dietary tag qualify.
+
+shared/src/planning.ts defines person-day estimates by stable category slug and pack dimension. For example grains use 150 g per person-day. Kilograms and litres normalize to grams and millilitres respectively. Pieces and packs have independent targets. Category coverage sums shares of their respective targets, never raw amounts of different dimensions. Missing or unsupported categories are reported in the review. The estimates are shopping heuristics. They do not establish nutritional equivalence.
+
+Honor existing quantities first. Return 409 UNAVAILABLE_ITEM for stale, incompatible or insufficient stock and 409 BUDGET_EXCEEDED when starting lines exceed the budget. Fill empty categories in target order, then top up one pack per category per round. Rank by useful remaining target share per net BDT (integer cross products at millionth-share precision), then lower price, more available stock and stable ID. Never exceed stock, budget or the shared line limits. This deterministic greedy approach may leave money unspent. Savings compare selected lines to current list prices, not prior purchases.
+
+Before transfer, recheck the unchanged selection using mode=check. Discard stale prices, reject changed availability and require another review. Send only Transfer to P04. Reuse the requestId on retries of the same selection. The check does not reserve stock, authenticate a user, mutate a cart or replace P04's atomic validation.

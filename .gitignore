@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env*
+coverage/
+test-results/
+playwright-report/
+backups/
+*.archive*
+*.log
+.cache/
+*.tsbuildinfo
+*.pem
+*.key
+.DS_Store
+Thumbs.db
