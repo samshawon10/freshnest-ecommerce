@@ -80,7 +80,16 @@ export type Transfer = z.infer<typeof transfer>;
 export type Basket = z.infer<typeof basket>;
 export type Role = (typeof roles)[number];
 export type Result<T> =
-  | { data: T; meta?: { page: number; limit: number; total: number } }
+  | {
+      data: T;
+      meta?: {
+        page?: number;
+        limit?: number;
+        total?: number;
+        hasMore?: boolean;
+        nextBefore?: number | null;
+      };
+    }
   | {
       error: {
         code: string;
@@ -107,6 +116,60 @@ const password = z
 export const passwordChange = z.strictObject({ currentPassword: password, newPassword: password });
 export type PasswordChange = z.infer<typeof passwordChange>;
 export type SecurityMethods = { localPassword: boolean; google: boolean };
+
+export const supportConversationQuery = z.strictObject({
+  view: z.enum(["unassigned", "mine", "closed"]).optional(),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const supportMessagesQuery = z.strictObject({
+  before: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+export const supportMessageInput = z.strictObject({
+  body: z.string().trim().min(1).max(2000),
+  clientMessageId: z.uuid(),
+});
+export const supportConversationAction = z.strictObject({
+  action: z.enum(["claim", "close"]),
+});
+export const supportReadInput = z.strictObject({
+  sequence: z.int().min(0).max(Number.MAX_SAFE_INTEGER),
+});
+export const notificationQuery = z.strictObject({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  unread: z.enum(["true", "false"]).optional(),
+});
+export type SupportConversationDTO = {
+  id: string;
+  status: (typeof chatStates)[number];
+  latestActivityAt: string;
+  lastSequence?: number;
+  unreadCount: number;
+  assignedToMe: boolean;
+  customerName?: string;
+  customerEmail?: string;
+};
+export type SupportMessageDTO = {
+  id: string;
+  conversationId: string;
+  sequence: number;
+  senderId: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+  clientMessageId: string;
+};
+export type NotificationDTO = {
+  id: string;
+  type: "support_message" | "support_request" | "support_claimed" | "support_closed" | "order_update";
+  title: string;
+  preview: string;
+  related: { type: "conversation" | "order"; id: string; sequence?: number };
+  createdAt: string;
+  readAt: string | null;
+};
 export const login = z.strictObject({ email: accountEmail, password });
 export const registration = login.extend({
   name: z.string().trim().min(1, "Enter your name.").max(200),

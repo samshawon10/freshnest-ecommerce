@@ -6,6 +6,7 @@ import { authentication } from "./modules/auth/router.js";
 import { planner } from "./modules/basket/router.js";
 import { catalogRouter } from "./modules/catalog/router.js";
 import { accountRouter } from "./modules/account/router.js";
+import { installSupportSocketEvents, supportRouter } from "./modules/support/router.js";
 import express, { type ErrorRequestHandler } from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
@@ -81,8 +82,11 @@ export function createApp(
   io.engine.use(cookies);
   const sockets = secureSockets(io, c);
   const sessions = sessionService(sockets);
+  const support = supportRouter(c, sockets);
+  installSupportSocketEvents(io, support.service);
   app.use("/api/v1", authentication(c, sessions));
   app.use("/api/v1", accountRouter(c));
+  app.use("/api/v1", support.router);
   app.get(
     "/api/v1/admin/summary",
     authorize(c, "admin"),

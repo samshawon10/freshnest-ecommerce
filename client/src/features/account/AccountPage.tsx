@@ -1,4 +1,6 @@
 import { AccountSecurity } from "./AccountSecurity";
+import { CustomerSupport, NotificationsPage } from "../support/SupportPages";
+import { useSupportCounts } from "../support/realtime";
 import { notify, confirmDelete } from "../../feedback";
 import { Drawer } from "../../Drawer";
 import { useEffect, useRef, useState } from "react";
@@ -133,6 +135,7 @@ export default function AccountPage() {
     navigate = useNavigate(),
     cache = useQueryClient();
   const account = useAccount();
+  const supportCounts = useSupportCounts(account.data?.id);
   const previousIdentity = useRef<string | undefined>(undefined);
   const section = location.pathname.split("/")[2] ?? "overview";
   const [name, setName] = useState(""),
@@ -244,6 +247,8 @@ export default function AccountPage() {
     { path: "profile", title: "Profile", icon: CircleUserRound },
     { path: "addresses", title: "Addresses", icon: MapPin },
     { path: "security", title: "Account security", icon: ShieldCheck },
+    { path: "support", title: "Customer support", icon: Headset },
+    { path: "notifications", title: "Notifications", icon: Bell },
     { path: "wishlist", title: "Wishlist", icon: Heart, href: "/wishlist" },
     {
       path: "reviews",
@@ -262,16 +267,6 @@ export default function AccountPage() {
       desc: "Your order history will appear here when it is available.",
     },
 
-    support: {
-      title: "Customer support",
-      icon: Headset,
-      desc: "Customer support will be available here soon.",
-    },
-    notifications: {
-      title: "Notifications",
-      icon: Bell,
-      desc: "You don’t have notification preferences available yet.",
-    },
   };
   const current = links.find((x) => x.path === section) ?? future[section];
   const futureSection = future[section];
@@ -339,6 +334,8 @@ export default function AccountPage() {
           >
             <Icon size={18} />
             <span>{item}</span>
+            {path === "support" && (supportCounts.data?.conversations ?? 0) > 0 && <span className="accountNavBadge" aria-label={`${supportCounts.data!.conversations} unread conversations`}>{supportCounts.data!.conversations}</span>}
+            {path === "notifications" && (supportCounts.data?.notifications ?? 0) > 0 && <span className="accountNavBadge" aria-label={`${supportCounts.data!.notifications} unread notifications`}>{supportCounts.data!.notifications}</span>}
             <ChevronRight size={15} />
           </Link>
         ))}
@@ -390,6 +387,8 @@ export default function AccountPage() {
           {section === "security" && (
             <AccountSecurity accountId={account.data.id} />
           )}
+          {section === "support" && <CustomerSupport />}
+          {section === "notifications" && <NotificationsPage />}
           {section === "overview" && (
             <>
               <div className="accountHero">

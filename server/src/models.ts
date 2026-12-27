@@ -58,6 +58,7 @@ export const User = model(
       active,
       sessionVersion: { ...integer, default: 0 },
       addressRevision: { ...integer, default: 0 },
+      supportRevision: { ...integer, default: 0 },
     },
     options,
   ),
@@ -206,11 +207,16 @@ export const Conversation = model(
       user,
       agent: { type: Schema.Types.ObjectId, ref: "User" },
       status: { type: String, enum: chatStates, default: "open" },
+      latestActivityAt: { type: Date, default: Date.now },
+      lastSequence: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+      relatedOrderId: { type: Schema.Types.ObjectId, ref: "Order" },
     },
     options,
   )
-    .index({ user: 1, updatedAt: -1 })
-    .index({ status: 1, updatedAt: -1 }),
+    .index({ user: 1, latestActivityAt: -1 })
+    .index({ status: 1, latestActivityAt: -1 })
+    .index({ agent: 1, status: 1, latestActivityAt: -1 })
+    .index({ user: 1 }, { unique: true, partialFilterExpression: { status: "open" } }),
 );
 export const Message = model(
   "Message",
@@ -219,9 +225,44 @@ export const Message = model(
       conversation: ref("Conversation"),
       sender: user,
       body: { ...str, maxlength: 2000 },
+      sequence: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+      clientMessageId: { type: String, required: true, minlength: 1, maxlength: 100 },
     },
     options,
-  ).index({ conversation: 1, createdAt: -1 }),
+  )
+    .index({ conversation: 1, sequence: -1 })
+    .index({ conversation: 1, sequence: 1 }, { unique: true })
+    .index({ conversation: 1, sender: 1, clientMessageId: 1 }, { unique: true }),
+);
+export const ConversationRead = model(
+  "ConversationRead",
+  new Schema(
+    {
+      conversation: ref("Conversation"),
+      user,
+      lastReadSequence: { type: Number, required: true, min: 0, default: 0, validate: Number.isSafeInteger },
+    },
+    options,
+  ).index({ conversation: 1, user: 1 }, { unique: true }),
+);
+export const Notification = model(
+  "Notification",
+  new Schema(
+    {
+      user,
+      type: { type: String, enum: ["support_message", "support_request", "support_claimed", "support_closed", "order_update"], required: true },
+      title: { ...str, maxlength: 120 },
+      preview: { type: String, trim: true, maxlength: 180, required: true },
+      relatedType: { type: String, enum: ["conversation", "order"], required: true },
+      relatedId: { type: Schema.Types.ObjectId, required: true },
+      relatedSequence: { type: Number, min: 1, validate: Number.isSafeInteger },
+      dedupeKey: { type: String, required: true, trim: true, maxlength: 200 },
+      readAt: { type: Date },
+    },
+    options,
+  )
+    .index({ user: 1, dedupeKey: 1 }, { unique: true })
+    .index({ user: 1, readAt: 1, createdAt: -1 }),
 );
 export const Review = model(
   "Review",

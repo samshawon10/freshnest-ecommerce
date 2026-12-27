@@ -10,6 +10,7 @@ import {
 } from "@freshnest/shared";
 import { Button, Form, Input, Notice, Loading, ErrorState } from "../../ui";
 import { api } from "../../api";
+import { clearSupportPrivateState } from "../support/realtime";
 import { confirmAction, notify } from "../../feedback";
 import "./security.css";
 
@@ -86,6 +87,7 @@ function ChangePassword() {
   }
   function leave(message: string, success = false) {
     clear();
+    clearSupportPrivateState(cache);
     cache.clear();
     navigate("/login", { replace: true });
     void notify(message, success ? "success" : "warning");
