@@ -82,6 +82,8 @@ const productSchema = new Schema(
     stock: integer,
     diet: [{ type: String, enum: diets }],
     image: { ...str, match: /^\/images\/[\w-]+\.(webp|avif|svg)$/ },
+    images: [{ type: String, trim: true, match: /^\/images\/[\w-]+\.(webp|avif|svg)$/ }],
+    description: { type: String, trim: true, maxlength: 2000, default: "" },
     active,
   },
   options,
@@ -232,6 +234,10 @@ export const Review = model(
   )
     .index({ user: 1, product: 1 }, { unique: true })
     .index({ product: 1, createdAt: -1 }),
+);
+export const Wishlist = model(
+  "Wishlist",
+  new Schema({ user, product }, options).index({ user: 1, product: 1 }, { unique: true }).index({ user: 1, createdAt: -1 }),
 );
 export const InventoryMovement = model(
   "InventoryMovement",

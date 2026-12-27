@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ChevronDown,
   Grid2X2,
+  Heart,
   MapPin,
   Menu,
   Search,
@@ -22,6 +23,7 @@ import { formatBDT, net, type Basket } from "@freshnest/shared";
 import { ProductImage, Empty, Loading, ErrorState } from "../../ui";
 import { photo, handoff, loadOptions } from "../basket/service";
 import { Planner } from "../basket/Planner";
+import { Discovery, ProductDetails, WishlistPage } from "../catalog/Discovery";
 
 const Admin = lazy(() => import("../admin/AdminLayout"));
 export function Brand() {
@@ -57,6 +59,9 @@ export function Store() {
   const admin =
     location.pathname === "/admin" || location.pathname.startsWith("/admin/");
   const planning = location.pathname === "/basket";
+  const catalog = location.pathname === "/products";
+  const detail = /^\/products\/[^/]+$/.test(location.pathname);
+  const wishlist = location.pathname === "/wishlist";
   const [menu, setMenu] = useState(false),
     [search, setSearch] = useState("");
   const [input, setInput] = useState<Basket>({
@@ -100,13 +105,13 @@ export function Store() {
       ? "Admin · FreshNest"
       : auth
         ? "Account · FreshNest"
-        : planning
-          ? "Smart Basket · FreshNest"
-          : "FreshNest · Fresh groceries in Bangladesh";
+          : planning
+            ? "Smart Basket · FreshNest"
+            : catalog ? "Shop groceries · FreshNest" : detail ? "Product · FreshNest" : wishlist ? "Wishlist · FreshNest" : "FreshNest · Fresh groceries in Bangladesh";
     if (location.hash)
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
-  }, [location, auth, planning, term, !!options]);
+  }, [location, auth, planning, term, !!options, catalog, detail, wishlist]);
   if (location.pathname === "/account/admin")
     return <Navigate replace to="/admin" />;
   if (admin)
@@ -115,7 +120,7 @@ export function Store() {
         <Admin />
       </Suspense>
     );
-  const categoryLink = (id: string) => "/?category=" + id + "#featured";
+  const categoryLink = (id: string) => "/products?category=" + (cats.find((c) => c.id === id)?.slug ?? id);
   const update = (b: Basket) => {
     if (sent) setSend(() => handoff());
     setInput(b);
@@ -129,6 +134,7 @@ export function Store() {
         <Tag size={17} />
         Today's deals
       </Link>
+      <Link to="/wishlist">Wishlist</Link>
       <Link to="/basket">
         <Sparkles size={17} />
         Smart Basket
@@ -228,7 +234,8 @@ export function Store() {
             >
               Home
             </Link>
-            <Link to="/#featured">Shop groceries</Link>
+            <Link to="/products">Shop groceries</Link>
+            <Link to="/wishlist"><Heart size={16}/> Wishlist</Link>
             <Link className={deals ? "current" : ""} to="/?deals=1#featured">
               <Tag size={16} />
               Today's deals
@@ -270,6 +277,12 @@ export function Store() {
       <main id="main" aria-label="FreshNest" className="shell">
         {auth ? (
           <AuthPage key={location.pathname} />
+        ) : catalog ? (
+          <Discovery />
+        ) : detail ? (
+          <ProductDetails />
+        ) : wishlist ? (
+          <WishlistPage />
         ) : planning ? (
           options ? (
             <Planner
@@ -320,7 +333,7 @@ export function Store() {
                   you need in one basket.
                 </p>
                 <div className="actions">
-                  <Link className="action" to="/#featured">
+                  <Link className="action" to="/products">
                     Shop now <ArrowRight size={19} />
                   </Link>
                   <Link to="/basket" className="action light">
@@ -385,8 +398,10 @@ export function Store() {
                       {p.discount > 0 && (
                         <small>Save {formatBDT(p.discount)}</small>
                       )}
-                      <ProductImage src={photo(p)} alt={p.name} />
-                      <h3>{p.name}</h3>
+                      <Link to={`/products/${p.slug}`} aria-label={`View ${p.name}`}>
+                        <ProductImage src={photo(p)} alt={p.name} />
+                      </Link>
+                      <h3><Link to={`/products/${p.slug}`}>{p.name}</Link></h3>
                       <p>
                         {p.size} {p.unit}
                       </p>

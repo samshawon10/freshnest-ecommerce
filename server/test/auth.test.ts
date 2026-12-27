@@ -13,7 +13,7 @@ import mongoose from "mongoose";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
-import { isolatedDatabase } from "./isolated.js";
+import { isolatedDatabase, stopIsolatedDatabase } from "./isolated.js";
 import { createApp } from "../src/app.js";
 import { config, principal } from "../src/security.js";
 import { OAuthAttempt, Session, User } from "../src/models.js";
@@ -60,8 +60,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 afterAll(async () => {
-  await mongoose.disconnect();
-  await db?.stop();
+  await stopIsolatedDatabase(db);
 });
 
 it("protects writes, validates strict fields and keeps local login available without Google", async () => {

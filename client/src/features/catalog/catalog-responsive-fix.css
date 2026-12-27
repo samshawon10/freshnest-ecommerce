@@ -1,0 +1,34 @@
+@media (max-width: 620px) {
+  .catalogCard .cardActions {
+    flex-wrap: wrap;
+  }
+  .catalogCard .cardActions button:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+    justify-content: center;
+  }
+  .catalogCard .cardActions .iconAction {
+    margin-left: 0;
+  }
+}
+.relatedSection .catalogCard .cardActions {
+  flex-wrap: wrap;
+}
+.relatedSection .catalogCard .cardActions button:first-child {
+  flex: 1 1 100%;
+  min-width: 0;
+  justify-content: center;
+}
+.relatedSection .catalogCard .cardActions .iconAction {
+  margin-left: 0;
+}
+.filterDrawer .checkFilter {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.filterDrawer .checkFilter input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+}

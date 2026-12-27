@@ -67,6 +67,15 @@ export const product = z
   })
   .refine((p) => p.discount < p.price);
 export type ProductDTO = z.infer<typeof product> & { id: string };
+export const catalogQuery = z.strictObject({
+  q: z.string().trim().max(100).optional(), category: z.string().trim().max(200).optional(),
+  minPrice: z.coerce.number().int().min(0).optional(), maxPrice: z.coerce.number().int().min(0).optional(),
+  minRating: z.coerce.number().min(0).max(5).optional(), available: z.enum(["true", "false"]).optional(),
+  sort: z.enum("price -price newest rating name -name".split(" ")).default("name"),
+  page: z.coerce.number().int().min(1).max(10000).default(1), limit: z.coerce.number().int().min(1).max(60).default(12),
+}).refine((x) => x.minPrice === undefined || x.maxPrice === undefined || x.minPrice <= x.maxPrice);
+export const reviewInput = z.strictObject({ rating: z.int().min(1).max(5), body: z.string().trim().min(1).max(1000), orderId: id });
+export type CategoryDTO = { id: string; name: string; slug: string };
 export type Transfer = z.infer<typeof transfer>;
 export type Basket = z.infer<typeof basket>;
 export type Role = (typeof roles)[number];
