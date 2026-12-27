@@ -135,6 +135,10 @@ test("P02 catalog, filters, wishlist, verified review ownership and responsive s
     ).toBeVisible();
     await expect(page.locator(".catalogCard").first()).toBeVisible();
     await page.waitForLoadState("networkidle");
+    await page.locator("main img").evaluateAll((images) => {
+      for (const image of images) image.loading = "eager";
+    });
+    await Promise.all((await page.locator("main img").all()).map((image) => image.evaluate((node) => node.decode().catch(() => undefined))));
     lcp.push(await page.evaluate(() => (window as any).__p02Lcp?.at(-1) ?? 0));
     loadMs.push(
       await page.evaluate(
@@ -471,7 +475,7 @@ for (const width of [390, 768, 1440]) {
     async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/account");
-      await expect(page).toHaveURL(/\/login$/);
+      await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
       const main = page.getByRole("main");
       const capture = async (name: string) => {
         await page.evaluate(() => document.fonts.ready);
@@ -504,7 +508,7 @@ for (const width of [390, 768, 1440]) {
       await expect(main.getByRole("alert")).toContainText("12 characters");
       await main.locator("input[name=password]").fill(password);
       await main.getByRole("button", { name: "Create account" }).click();
-      await expect(main.getByText("Signed in successfully")).toBeVisible();
+      await expect(page).toHaveURL(/\/account$/);
       await page.reload();
       await expect(main.getByText(email)).toBeVisible();
       const adminSession = page.waitForResponse((response) => {
@@ -526,12 +530,222 @@ for (const width of [390, 768, 1440]) {
     },
   );
 }
+test("P03.1 customer account, address lifecycle, cache isolation and responsive screens", async ({ page }) => {
+  test.setTimeout(240000);
+  mkdirSync(".cache/p03.1-screenshots", { recursive: true });
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const expectedHttpConsole: string[] = [];
+  const failedRequests: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (/Failed to load resource: the server responded with a status of (401|403|404)/.test(text)) expectedHttpConsole.push(text);
+    else consoleErrors.push(text);
+  });
+  page.on("requestfailed", (request) => {
+    const reason = request.failure()?.errorText ?? "";
+    if (reason !== "net::ERR_ABORTED") failedRequests.push(request.url() + " " + reason);
+  });
+  await page.addInitScript(() => {
+    (window as any).__p03Lcp = 0;
+    new PerformanceObserver((list) => {
+      const entry = list.getEntries().at(-1);
+      if (entry) (window as any).__p03Lcp = entry.startTime;
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  });
+  const firstEmail = "account-" + randomUUID() + "@example.test";
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Dashboard Shopper");
+  await page.getByLabel("Email address").fill(firstEmail);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByRole("heading", { name: "Hello, Dashboard" })).toBeVisible();
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Hello, Dashboard" })).toBeVisible();
+  await page.waitForTimeout(100);
+  const coldLoad = await page.evaluate(() => ({
+    navigationMs: performance.getEntriesByType("navigation")[0]?.loadEventEnd ?? 0,
+    lcpMs: ((window as any).__p03Lcp as number) || performance.getEntriesByType("largest-contentful-paint").at(-1)?.startTime || 0,
+  }));
+  const warmLoads: { navigationMs: number; lcpMs: number }[] = [];
+  for (let i = 0; i < 10; i++) {
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Hello, Dashboard" })).toBeVisible();
+    warmLoads.push(await page.evaluate(() => ({
+      navigationMs: performance.getEntriesByType("navigation")[0]?.loadEventEnd ?? 0,
+      lcpMs: ((window as any).__p03Lcp as number) || performance.getEntriesByType("largest-contentful-paint").at(-1)?.startTime || 0,
+    })));
+  }
+  const percentile = (values: number[], p: number) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] ?? 0;
+  console.log("P03.1_BROWSER_LOAD", JSON.stringify({
+    environment: "local Vite development server, Edge, isolated loopback replica set",
+    cold: coldLoad,
+    warm: { count: warmLoads.length, navigationP50Ms: percentile(warmLoads.map((x) => x.navigationMs), .5), navigationP95Ms: percentile(warmLoads.map((x) => x.navigationMs), .95), lcpP50Ms: percentile(warmLoads.map((x) => x.lcpMs), .5), lcpP95Ms: percentile(warmLoads.map((x) => x.lcpMs), .95) },
+  }));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Hello, Dashboard" })).toBeVisible();
+
+  const accountNav = page.getByRole("navigation", { name: "Account sections" });
+  await accountNav.getByRole("link", { name: "Profile" }).click();
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  await page.getByLabel("Full name").fill("Dashboard Shopper Updated");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Dashboard Shopper Updated", { exact: true })).toBeVisible();
+
+  await accountNav.getByRole("link", { name: "Addresses" }).click();
+  await page.getByRole("button", { name: "Add address" }).click();
+  const fillAddress = async (recipient: string, street: string) => {
+    await page.getByLabel("Recipient name").fill(recipient);
+    await page.getByLabel("Phone number").fill("01712345678");
+    await page.getByLabel("Street address").fill(street);
+    await page.getByLabel("Area").fill("Dhanmondi");
+    await page.getByLabel("District").fill("Dhaka");
+    await page.getByLabel("Postcode").fill("1209");
+  };
+  await fillAddress("Home Shopper", "12 Lake Road");
+  await page.getByRole("dialog").getByRole("button", { name: "Add address" }).click();
+  await expect(page.getByText("Address saved.")).toBeVisible();
+  await page.getByRole("button", { name: "Add address" }).click();
+  await fillAddress("Work Shopper", "20 Market Street");
+  await page.getByRole("dialog").getByRole("button", { name: "Add address" }).click();
+  await expect(page.getByText("Work Shopper")).toBeVisible();
+
+  const workCard = page.locator(".addressCard").filter({ hasText: "Work Shopper" });
+  await workCard.getByRole("button", { name: "Make default" }).click();
+  await expect(workCard.getByText("DEFAULT")).toBeVisible();
+  await expect(page.locator(".addressCard .defaultBadge")).toHaveCount(1);
+  await workCard.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Street address").fill("21 Market Street");
+  await page.getByRole("button", { name: "Save address" }).click();
+  await expect(page.getByText(/21 Market Street/)).toBeVisible();
+  const workCardUpdated = page.locator(".addressCard").filter({ hasText: "Work Shopper" });
+  page.once("dialog", (dialog) => dialog.accept());
+  await workCardUpdated.getByRole("button", { name: "Delete" }).click();
+  await expect(page.locator(".addressCard").filter({ hasText: "Home Shopper" }).getByText("DEFAULT")).toBeVisible();
+  const privateRows = await page.evaluate(async () => (await (await fetch("/api/v1/addresses")).json()).data as { id: string }[]);
+  expect(privateRows).toHaveLength(1);
+  const formerAddressId = privateRows[0]!.id;
+
+  await accountNav.getByRole("link", { name: "Wishlist" }).click();
+  await expect(page.getByRole("heading", { name: "Your wishlist" })).toBeVisible();
+  await expect(page.getByText("Your wishlist is empty.")).toBeVisible();
+  await page.goto("/account");
+  await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Reviews" }).click();
+  await expect(page).toHaveURL(/\/products$/);
+  await page.goto("/account/orders");
+  await expect(page.locator("h1")).toHaveText("Order history");
+  await expect(page.getByText(/will appear here when it is available/i)).toBeVisible();
+
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const state of ["overview", "profile", "addresses"] as const) {
+      await page.goto(state === "overview" ? "/account" : "/account/" + state);
+      if (state === "addresses") await expect(page.getByText("Home Shopper")).toBeVisible();
+      else if (state === "profile") await expect(page.getByText("Dashboard Shopper Updated")).toBeVisible();
+      else await expect(page.getByRole("heading", { name: "Hello, Dashboard" })).toBeVisible();
+      const overflow = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        nodes: [...document.querySelectorAll("body *")].map((el) => ({ tag: el.tagName, cls: (el as HTMLElement).className, text: el.textContent?.slice(0, 30), right: Math.round(el.getBoundingClientRect().right), width: Math.round(el.getBoundingClientRect().width) })).filter((x) => x.right > innerWidth + 1).sort((a, b) => b.right - a.right).slice(0, 12),
+      }));
+      expect(overflow.scroll, JSON.stringify(overflow)).toBe(width);
+      await page.screenshot({ path: ".cache/p03.1-screenshots/account-" + state + "-" + width + ".png", fullPage: true });
+    }
+  }
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login\?signedOut=1/);
+  const secondEmail = "account-switch-" + randomUUID() + "@example.test";
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Second Shopper");
+  await page.getByLabel("Email address").fill(secondEmail);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Hello, Second" })).toBeVisible();
+  await page.goto("/account/addresses");
+  await expect(page.getByRole("heading", { name: "No addresses saved" })).toBeVisible();
+  const denied = await page.evaluate(async (id) => {
+    const response = await fetch("/api/v1/addresses/" + id, { method: "PATCH", headers: { "Content-Type": "application/json", "X-FreshNest": "1" }, body: JSON.stringify({ recipient: "Cross customer" }) });
+    return response.status;
+  }, formerAddressId);
+  expect(denied).toBe(404);
+
+  const apiPerformance = await page.evaluate(async () => {
+    const metrics: { path: string; method: string; concurrency: number; requests: number; errors: number; p50Ms: number; p95Ms: number; throughputPerSec: number }[] = [];
+    const addressBody = { recipient: "Load Test Shopper", phone: "01712345678", street: "12 Lake Road", area: "Dhanmondi", district: "Dhaka", postcode: "1209" };
+    const percentile = (values: number[], p: number) => [...values].sort((a, b) => a - b)[Math.ceil(values.length * p) - 1] ?? 0;
+    async function batch(path: string, method: string, concurrency: number, body?: unknown) {
+      const times: number[] = [];
+      let errors = 0;
+      const responses: any[] = [];
+      const started = performance.now();
+      for (let offset = 0; offset < 20; offset += concurrency) {
+        const group = await Promise.all(Array.from({ length: Math.min(concurrency, 20 - offset) }, async () => {
+          const start = performance.now();
+          try {
+            const response = await fetch("/api/v1/" + path, {
+              method,
+              credentials: "same-origin",
+              headers: method === "GET" ? {} : { "Content-Type": "application/json", "X-FreshNest": "1" },
+              body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+            });
+            const payload = await response.json();
+            if (!response.ok) errors++;
+            return { duration: performance.now() - start, payload, status: response.status };
+          } catch (error) {
+            errors++;
+            return { duration: performance.now() - start, payload: null, status: 0 };
+          }
+        }));
+        for (const response of group) { times.push(response.duration); responses.push(response); }
+      }
+      const elapsed = (performance.now() - started) / 1000;
+      metrics.push({ path, method, concurrency, requests: times.length, errors, p50Ms: percentile(times, .5), p95Ms: percentile(times, .95), throughputPerSec: times.length / elapsed });
+      return responses;
+    }
+    const created: string[] = [];
+    for (const concurrency of [1, 5, 10]) {
+      await batch("me", "GET", concurrency);
+      await batch("addresses", "GET", concurrency);
+      const createdRows = await batch("addresses", "POST", concurrency, addressBody);
+      created.push(...createdRows.map((r) => r.payload?.data?.id).filter(Boolean));
+    }
+    for (const concurrency of [1, 5, 10]) {
+      const ids = created.splice(0, 20);
+      const times: number[] = [];
+      let errors = 0;
+      const levelStart = performance.now();
+      for (let offset = 0; offset < ids.length; offset += concurrency) {
+        const group = await Promise.all(ids.slice(offset, offset + concurrency).map(async (id) => {
+          const requestStart = performance.now();
+          const response = await fetch("/api/v1/addresses/" + id, { method: "DELETE", headers: { "Content-Type": "application/json", "X-FreshNest": "1" }, body: "{}" });
+          await response.json();
+          if (!response.ok) errors++;
+          return performance.now() - requestStart;
+        }));
+        times.push(...group);
+      }
+      const elapsedMs = performance.now() - levelStart;
+      metrics.push({ path: "addresses/:id", method: "DELETE", concurrency, requests: times.length, errors, p50Ms: percentile(times, .5), p95Ms: percentile(times, .95), throughputPerSec: elapsedMs ? times.length * 1000 / elapsedMs : 0 });
+    }
+    return metrics;
+  });
+  console.log("P03.1_API_PERFORMANCE", JSON.stringify({ environment: "local Vite/Express, Edge, isolated MongoDB 8.2.11 replica set", metrics: apiPerformance }));
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(failedRequests).toEqual([]);
+  console.log("P03.1_BROWSER_ERRORS", JSON.stringify({ pageErrors, consoleErrors, failedRequests, expectedAuthAndOwnershipHttp: expectedHttpConsole.length }));
+});
+
 test("admin dashboard, redirects and pending login feedback", async ({
   page,
 }) => {
   test.setTimeout(90000);
   await page.goto("/admin");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
   const main = page.getByRole("main");
   await main.getByLabel("Email address").fill("admin@freshnest.test");
   await main.getByLabel("Password", { exact: true }).fill(password);

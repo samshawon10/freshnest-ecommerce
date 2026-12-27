@@ -57,6 +57,7 @@ export const User = model(
       role: { type: String, enum: roles, default: "customer" },
       active,
       sessionVersion: { ...integer, default: 0 },
+      addressRevision: { ...integer, default: 0 },
     },
     options,
   ),
@@ -107,7 +108,9 @@ const address = {
 };
 export const Address = model(
   "Address",
-  new Schema({ user, ...address }, options).index({ user: 1, createdAt: -1 }),
+  new Schema({ user, ...address, isDefault: { type: Boolean, default: false } }, options)
+    .index({ user: 1, createdAt: -1 })
+    .index({ user: 1, isDefault: 1 }),
 );
 const item = new Schema(
   {

@@ -1,5 +1,9 @@
 # Recovery and performance runbook
 
+## Customer address defaults
+
+P03.1 adds the optional `Address.isDefault` boolean and the non-unique `{user:1,isDefault:1}` lookup index. It intentionally does not create a unique partial default index: legacy customers may already have multiple defaults, and address correctness is serialized by a transaction that updates the owning User's addressRevision before reading or changing that customer's addresses. This requires a MongoDB replica set or sharded cluster with transaction support. On first customer address list or write, a repeatable lazy normalization picks the earliest existing default by createdAt then ObjectId, or the oldest address if no default exists, and clears the rest. It preserves address contents and leaves order delivery snapshots unchanged. No collection is dropped or rewritten in bulk. Automated account tests use the disposable loopback replica set and synthetic users only.
+
 ## Backups
 
 Assume no automatic free-tier backups. Assign a rotating operator. Dump daily while changing data and before imports, migrations or releases. Keep seven daily and four weekly copies, including a separate encrypted offline copy. Aim for at most one day of data loss between successful daily backups. Record date, database, tool/server versions, counts, totals and checksum in a restricted manifest. Check failures immediately.

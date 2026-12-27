@@ -24,6 +24,7 @@ import { ProductImage, Empty, Loading, ErrorState } from "../../ui";
 import { photo, handoff, loadOptions } from "../basket/service";
 import { Planner } from "../basket/Planner";
 import { Discovery, ProductDetails, WishlistPage } from "../catalog/Discovery";
+import AccountPage from "../account/AccountPage";
 
 const Admin = lazy(() => import("../admin/AdminLayout"));
 export function Brand() {
@@ -53,7 +54,7 @@ export function Brand() {
 export function Store() {
   const location = useLocation(),
     navigate = useNavigate();
-  const auth = ["/login", "/register", "/account", "/account/admin"].includes(
+  const auth = ["/login", "/register", "/account/admin"].includes(
     location.pathname,
   );
   const admin =
@@ -275,7 +276,9 @@ export function Store() {
         )}
       </header>
       <main id="main" aria-label="FreshNest" className="shell">
-        {auth ? (
+        {location.pathname === "/account" || location.pathname.startsWith("/account/") ? (
+          <AccountPage key={location.pathname} />
+        ) : auth ? (
           <AuthPage key={location.pathname} />
         ) : catalog ? (
           <Discovery />

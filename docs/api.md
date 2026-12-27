@@ -10,7 +10,7 @@ Return 200 (201 on creation) with {data:T}. Page<T> means {data:T[],meta:{page,l
 
 Use explicit projections. Map _id to id and refs to <name>Id. Never return full database documents.
 
-- Profile {id,name,email,role}. AddressInput {recipient,phone,street,area,district,postcode}. Address adds id. Category {id,name,slug}. Product is ProductDTO. ProductInput is product schema without stock (new products start at zero). Price is list BDT per sale unit, discount is absolute BDT per unit. Net = price minus discount.
+- Profile {id,name,email,role}. PATCH /me accepts only a non-empty trimmed name; email, role and credentials are immutable through this endpoint. AddressInput {recipient,phone,street,area,district,postcode}; phone uses the Bangladesh mobile-number pattern already enforced by Address. Address adds id and isDefault. Address reads are private and return the caller's complete address list with total metadata. Address writes scope ownership to the authenticated customer; PATCH accepts address fields and optional isDefault. For customers with saved addresses exactly one isDefault is true. Address mutations serialize through a transaction write on the owning User record; first creation sets default, deleting the default promotes the oldest remaining address. Legacy address sets are normalized on first list or mutation, retaining an existing default by deterministic createdAt/id order, or promoting the oldest row if none was default. Checkout delivery snapshots remain AddressInput and never contain isDefault.
 - Line {productId,quantity}. Snapshot adds name,unit,size,unitPrice (net). Cart {id,items:Snapshot[],subtotal}. Basket and Transfer use shared schemas. Recommendation {items:Snapshot[],total,remainingBudget}. Order {id,items:Snapshot[],delivery:AddressInput,deliveryFee,total,status,method,createdAt,updatedAt}. Payment {id,orderId,transactionId,amount,currency,method,status}. Checkout {order:Order,payment:Payment,redirectUrl?:string}.
 - Review {id,productId,rating,body,createdAt}. Movement {id,productId,actorId,orderId?,kind,delta,key,createdAt}. Conversation {id,userId,agentId?,status,updatedAt}. Message {id,conversationId,senderId,body,createdAt}.
 
@@ -26,9 +26,9 @@ Use explicit projections. Map _id to id and refs to <name>Id. Never return full 
 | POST /auth/google/start | 3 | Public or self for linking | link? (boolean, default false) | {url} + five-minute HttpOnly attempt cookie |
 | GET /auth/google/callback | 3 | Browser-bound Google redirect | ?state,code,iss? | 303 to fixed account or login path |
 | PATCH /me | 3 | Self | name | Profile |
-| GET /addresses | 3 | Self | ?P | Page<Address> |
+| GET /addresses | 3 | Self | â€” | {data:Address[],meta:{page,limit,total}} |
 | POST /addresses | 3 | Self | AddressInput | Address |
-| PATCH /addresses/:id | 3 | Self | partial AddressInput | Address |
+| PATCH /addresses/:id | 3 | Self | partial AddressInput or isDefault | Address |
 | DELETE /addresses/:id | 3 | Self | — | Done |
 | GET /categories | 2 | Public | ?P | Page<Category> |
 | GET /products | 2 | Public | ?P,q?,categoryId?,diet?,inStock?,minPrice?,maxPrice?,sort? (name,price,-price,newest) | Page<Product> |
@@ -45,10 +45,10 @@ Use explicit projections. Map _id to id and refs to <name>Id. Never return full 
 | POST /orders/:id/cancel | 4 | Self | — | Order |
 | GET /orders/:id/payments | 4 | Self | ?P | Page<Payment> |
 | POST /payments/sslcommerz/ipn | 4 | Verified gateway | form tran_id,val_id,status,amount,currency | Done |
-| GET /products/:id/reviews | 3 | Public | ?P | Page<Review> |
-| POST /products/:id/reviews | 3 | Self, delivered buyer | orderId,rating,body | Review |
-| PATCH /reviews/:id | 3 | Self | rating?,body? | Review |
-| DELETE /reviews/:id | 3 | Self | — | Done |
+| GET /products/:id/reviews | 2 | Public | ?P | Page<Review> |
+| POST /products/:id/reviews | 2 | Self, delivered buyer | orderId,rating,body | Review |
+| PATCH /reviews/:id | 2 | Self | rating?,body? | Review |
+| DELETE /reviews/:id | 2 | Self | — | Done |
 | GET /admin/summary | 5 | Admin | ?days=7, 30 or 90 (default 30) | AdminSummary |
 | GET /admin/products | 5 | Admin | ?P,q?,active? | Page<Product> |
 | POST /admin/categories | 5 | Admin | name,slug | Category |
@@ -60,11 +60,11 @@ Use explicit projections. Map _id to id and refs to <name>Id. Never return full 
 | POST /admin/inventory | 5 | Admin | productId,delta,kind,key | Movement |
 | GET /admin/orders | 4 | Admin | ?P,status? | Page<Order> |
 | PATCH /admin/orders/:id | 4 | Admin | status | Order |
-| POST /conversations | 5 | Self | — | Conversation |
-| GET /conversations | 5 | Self or admin queue | ?P,status? | Page<Conversation> |
-| PATCH /conversations/:id | 5 | Admin claim or participant close | action (claim,close) | Conversation |
-| GET /conversations/:id/messages | 5 | Participant | ?P | Page<Message> |
-| POST /conversations/:id/messages | 5 | Participant, open | body | Message |
+| POST /conversations | 2 | Self | — | Conversation |
+| GET /conversations | 2 | Self or admin queue | ?P,status? | Page<Conversation> |
+| PATCH /conversations/:id | 2 | Admin claim or participant close | action (claim,close) | Conversation |
+| GET /conversations/:id/messages | 2 | Participant | ?P | Page<Message> |
+| POST /conversations/:id/messages | 2 | Participant, open | body | Message |
 
 ## Invariants and access
 
@@ -74,7 +74,7 @@ Use explicit projections. Map _id to id and refs to <name>Id. Never return full 
 - Orders pending → confirmed → packed → shipped → delivered. Only pending/confirmed may cancel. Conditional writes must match prior status. COD may confirm unpaid, collect at delivery. Online orders confirm only on verified payment. Expire unpaid orders transactionally with stock release. Payments pending → paid or failed, paid → refunded after verified refund. Separate attempts have unique merchant transaction IDs. Prevent a second settlement by conditional order update within settlement transaction. Reconcile late or conflicting events before fulfillment.
 - P04 alone may mount the exact IPN POST before browser CSRF middleware, with bounded form parser, throttling and strict validation. No cookie authentication there. Verify against SSLCOMMERZ sandbox validation API over TLS using server-only store credentials. Match merchant, transaction, success status, currency BDT and exact amount (parse decimal strings losslessly). Unique validationId and conditional pending transition in same transaction. Return success for verified identical retries, reject mismatches. Browser redirects never settle payments. Do not store card information.
 - Roles customer/admin. P01.1 sets customer at registration, normalizes email, hashes with bcrypt cost 12 (12+ characters, ≤72 UTF-8 bytes), uses generic login errors and additional IP/account throttling. Set session via issueToken and cookieOptions. HS256, issuer/audience checked, 15 minutes, HTTP-only, SameSite Lax, Secure on HTTPS. Await issueToken to create a Session and sign its id as jti. On logout delete only that Session and clear the same-path cookie. Increment sessionVersion for global revocation on password or privilege changes. Load current active account and role each time. Keep secrets server-side. Terminate HTTPS at trusted proxy, preserve Origin, configure exact trusted proxy hops only for known topology.
-- P05 uses Socket.IO default namespace with same cookie and exact origin. Conversation open → closed. Claim atomically when unassigned. Client conversation:join {conversationId} requires fresh membership check. Write through REST only, emit message:created Message after persistence to authorized recipients. Recheck membership and session before private broadcasts, disconnect expired/revoked sockets and remove rooms on closure. Bound event rates and text length. Never log messages or tokens.
+- P03.2 (Member 2) owns support and uses Socket.IO default namespace with same cookie and exact origin. Conversation open → closed. Claim atomically when unassigned. Client conversation:join {conversationId} requires fresh membership check. Write through REST only, emit message:created Message after persistence to authorized recipients. Recheck membership and session before private broadcasts, disconnect expired/revoked sockets and remove rooms on closure. Bound event rates and text length. Never log messages or tokens.
 
 ## P01 planning context
 
@@ -88,7 +88,7 @@ Before transfer, recheck the unchanged selection using mode=check. Discard stale
 
 ## Authentication handoff
 
-P01.1 implements the Member 3 authentication routes above. Registration and login accept only shared registration and login schemas. Public registration and new Google identities receive customer. Profile is the public projection. Use authorize(config) or authorize(config, "admin") before protected handlers. The middleware checks expiration, signature, audience, issuer, server-side session, active user and sessionVersion, then provides id, role and sessionId in res.locals.user. Keep sessionId internal. principal still returns only id and role for sockets. JWTs live for 900 seconds without refresh.
+P01.1 implements the Member 1 authentication foundation. Member 3 owns P03.1 customer dashboard, profile and addresses. Member 2 owns P03.2 password changes, session revocation, customer/admin support, conversations, messages, Socket.IO support and persistent notifications. The /account page is the shared customer shell; P03.2 pages should use its navigation and avoid duplicating authentication or account layout. P04 owns /account/orders and order details; these destinations remain clearly unavailable until P04 supplies them. Registration and login accept only shared registration and login schemas. Public registration and new Google identities receive customer. Profile is the public projection. Use authorize(config) or authorize(config, "admin") before protected handlers. The middleware checks expiration, signature, audience, issuer, server-side session, active user and sessionVersion, then provides id, role and sessionId in res.locals.user. Keep sessionId internal. principal still returns only id and role for sockets. JWTs live for 900 seconds without refresh.
 
 POST /auth/google/start uses the normal CSRF headers. link=true requires a valid session and binds the attempt to that session. A verified matching email alone cannot link an account. The unique Google subject identifies returning users. Unlinked matching emails redirect to /login?google=link. Other failures use /login?google=failed. Success rotates any initiating session and redirects to /account or /admin. No user-supplied redirect URL is accepted. No callback code, provider token or session token appears in a frontend response body.
 
