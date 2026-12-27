@@ -1,3 +1,4 @@
+import { categoryOptions } from "../catalog/queries";
 import { AuthPage, AccountLink } from "../auth/AuthPage";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Link, useLocation, useNavigate } from "react-router-dom";
@@ -24,7 +25,7 @@ import { ProductImage, Empty, Loading, ErrorState } from "../../ui";
 import { photo, handoff, loadOptions } from "../basket/service";
 import { Planner } from "../basket/Planner";
 import { Discovery, ProductDetails, WishlistPage } from "../catalog/Discovery";
-import AccountPage from "../account/AccountPage";
+const AccountPage = lazy(() => import("../account/AccountPage"));
 
 const Admin = lazy(() => import("../admin/AdminLayout"));
 export function Brand() {
@@ -98,17 +99,35 @@ export function Store() {
       p.name.toLowerCase().includes(term.toLowerCase()),
   );
   const mobileTrigger = useRef<HTMLButtonElement>(null);
+  const browse = useRef<HTMLElement>(null);
+  const categories = useQuery({
+    ...categoryOptions,
+    enabled: menu,
+  });
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (!menu) return;
+    const dismiss = (e: Event) => {
+      const target = e.target as Node;
+      if (
+        ![browse, trigger, mobileTrigger].some((ref) =>
+          ref.current?.contains(target),
+        )
+      )
+        setMenu(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [menu]);
+  useEffect(() => {
     setMenu(false);
+  }, [location]);
+  useEffect(() => {
     setSearch(term);
-    document.title = admin
-      ? "Admin · FreshNest"
-      : auth
-        ? "Account · FreshNest"
-          : planning
-            ? "Smart Basket · FreshNest"
-            : catalog ? "Shop groceries · FreshNest" : detail ? "Product · FreshNest" : wishlist ? "Wishlist · FreshNest" : "FreshNest · Fresh groceries in Bangladesh";
     if (location.hash)
       document.getElementById(location.hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0, 0);
@@ -121,7 +140,8 @@ export function Store() {
         <Admin />
       </Suspense>
     );
-  const categoryLink = (id: string) => "/products?category=" + (cats.find((c) => c.id === id)?.slug ?? id);
+  const categoryLink = (slug: string) =>
+    "/products?" + new URLSearchParams({ category: slug });
   const update = (b: Basket) => {
     if (sent) setSend(() => handoff());
     setInput(b);
@@ -152,9 +172,7 @@ export function Store() {
   return (
     <div
       className="store"
-      onClick={(e) => {
-        if (menu && !(e.target as Element).closest("header")) setMenu(false);
-      }}
+
       onKeyDown={(e) => {
         if (e.key === "Escape" && menu) {
           setMenu(false);
@@ -173,6 +191,7 @@ export function Store() {
           <button
             ref={mobileTrigger}
             aria-label="Menu"
+            aria-controls={menu ? "category-menu" : undefined}
             aria-expanded={menu}
             className="mobile"
             onClick={() => setMenu(!menu)}
@@ -223,6 +242,7 @@ export function Store() {
           <nav className="shell" aria-label="Main">
             <button
               ref={trigger}
+              aria-controls={menu ? "category-menu" : undefined}
               aria-expanded={menu}
               onClick={() => setMenu(!menu)}
             >
@@ -230,13 +250,15 @@ export function Store() {
               All categories <ChevronDown size={16} />
             </button>
             <Link
-              className={!auth && !planning && !deals ? "current" : ""}
+              className={location.pathname === "/" && !deals ? "current" : ""}
               to="/"
             >
               Home
             </Link>
             <Link to="/products">Shop groceries</Link>
-            <Link to="/wishlist"><Heart size={16}/> Wishlist</Link>
+            <Link to="/wishlist">
+              <Heart size={16} /> Wishlist
+            </Link>
             <Link className={deals ? "current" : ""} to="/?deals=1#featured">
               <Tag size={16} />
               Today's deals
@@ -251,7 +273,12 @@ export function Store() {
           </nav>
         </div>
         {menu && (
-          <nav className="shell popover" aria-label="Browse">
+          <nav
+            id="category-menu"
+            ref={browse}
+            className="shell popover"
+            aria-label="Browse"
+          >
             <button
               autoFocus
               aria-label="Close menu"
@@ -266,18 +293,46 @@ export function Store() {
               <X />
             </button>
             <div className="mobileNav">{nav}</div>
-            {cats.map((c) => (
-              <Link key={c.id} to={categoryLink(c.id)}>
-                {c.name}
-                <ChevronRight size={16} />
-              </Link>
-            ))}
+            <strong>All categories</strong>
+            <div className="categoryChoices">
+              {categories.isPending ? (
+                <Loading />
+              ) : categories.isError ? (
+                <ErrorState retry={() => void categories.refetch()}>
+                  Categories unavailable.
+                </ErrorState>
+              ) : categories.data.data.length ? (
+                categories.data.data.map((c) => (
+                  <Link
+                    key={c.id}
+                    to={categoryLink(c.slug)}
+                    onClick={() => setMenu(false)}
+                  >
+                    <Leaf size={17} aria-hidden />
+                    {c.name}
+                    <ChevronRight size={15} aria-hidden />
+                  </Link>
+                ))
+              ) : (
+                <p>No categories available.</p>
+              )}
+            </div>
+            <Link
+              className="allProducts"
+              to="/products"
+              onClick={() => setMenu(false)}
+            >
+              View all products <ArrowRight size={17} />
+            </Link>
           </nav>
         )}
       </header>
       <main id="main" aria-label="FreshNest" className="shell">
-        {location.pathname === "/account" || location.pathname.startsWith("/account/") ? (
-          <AccountPage key={location.pathname} />
+        {location.pathname === "/account" ||
+        location.pathname.startsWith("/account/") ? (
+          <Suspense fallback={<Loading />}>
+            <AccountPage key={location.pathname} />
+          </Suspense>
         ) : auth ? (
           <AuthPage key={location.pathname} />
         ) : catalog ? (
@@ -311,6 +366,11 @@ export function Store() {
           ) : (
             <div className="blockSpace">{status}</div>
           )
+        ) : location.pathname !== "/" ? (
+          <section className="blockSpace">
+            <h1>Page not found</h1>
+            <Link to="/">Return home</Link>
+          </section>
         ) : (
           <>
             <section className="hero">
@@ -355,7 +415,7 @@ export function Store() {
               </div>
               <div className="tiles">
                 {cats.map((c) => (
-                  <Link key={c.id} to={categoryLink(c.id)}>
+                  <Link key={c.id} to={categoryLink(c.slug)}>
                     <ProductImage src={"/images/" + c.slug + ".webp"} alt="" />
                     {c.name}
                   </Link>
@@ -401,10 +461,15 @@ export function Store() {
                       {p.discount > 0 && (
                         <small>Save {formatBDT(p.discount)}</small>
                       )}
-                      <Link to={`/products/${p.slug}`} aria-label={`View ${p.name}`}>
+                      <Link
+                        to={`/products/${p.slug}`}
+                        aria-label={`View ${p.name}`}
+                      >
                         <ProductImage src={photo(p)} alt={p.name} />
                       </Link>
-                      <h3><Link to={`/products/${p.slug}`}>{p.name}</Link></h3>
+                      <h3>
+                        <Link to={`/products/${p.slug}`}>{p.name}</Link>
+                      </h3>
                       <p>
                         {p.size} {p.unit}
                       </p>
@@ -468,7 +533,7 @@ export function Store() {
           <nav aria-label="Departments">
             <h3>Departments</h3>
             {cats.map((c) => (
-              <Link key={c.id} to={categoryLink(c.id)}>
+              <Link key={c.id} to={categoryLink(c.slug)}>
                 {c.name}
               </Link>
             ))}

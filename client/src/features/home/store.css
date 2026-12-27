@@ -44,7 +44,7 @@
   align-items: center;
   gap: 9px;
 }
-.store header {
+.store > header {
   position: relative;
   z-index: 3;
   border-bottom: 1px solid var(--edge);
@@ -433,12 +433,12 @@ footer p {
 .promo p {
   margin-top: 6px;
 }
-.store footer {
+.store > footer {
   background: var(--color-cream);
   margin-top: 68px;
   padding-top: 46px;
 }
-footer > div:first-child {
+.store > footer > div:first-child {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr;
   gap: 22px;
@@ -460,7 +460,7 @@ footer nav h3 {
 .store:has(.planner) {
   background: var(--color-cream);
 }
-.store header {
+.store > header {
   background: white;
 }
 .store .back {
@@ -757,10 +757,10 @@ footer nav h3 {
   .promo .action {
     margin-left: 0;
   }
-  footer > div:first-child {
+  .store > footer > div:first-child {
     grid-template-columns: 1fr 1fr;
   }
-  footer > div:first-child > div {
+  .store > footer > div:first-child > div {
     grid-column: 1/-1;
   }
 }
@@ -856,7 +856,7 @@ footer nav h3 {
   .cards button svg {
     width: 18px;
   }
-  .store footer {
+  .store > footer {
     margin-top: 38px;
     padding-top: 24px;
   }
@@ -914,5 +914,64 @@ footer nav h3 {
     transition: none !important;
     transform: none !important;
     animation: none !important;
+  }
+}
+
+.store .popover {
+  margin: 0;
+  border: 1px solid var(--edge);
+  overscroll-behavior: contain;
+  max-height: min(70dvh, 100dvh - 10rem);
+  overflow-wrap: anywhere;
+}
+.store .popover > button:first-child {
+  position: absolute;
+  right: 12px;
+  top: 10px;
+  width: auto;
+  border-radius: 50%;
+}
+.store .popover strong {
+  display: block;
+  padding: 5px 10px 14px;
+  color: var(--green);
+}
+.categoryChoices a {
+  border-radius: 10px;
+  font-weight: 650;
+  min-width: 0;
+  font-size: 0.9rem;
+}
+.categoryChoices svg {
+  color: var(--green);
+  flex-shrink: 0;
+}
+.categoryChoices svg:last-child {
+  margin-left: auto;
+}
+.store .popover :is(a, button):is(:hover, :focus-visible) {
+  background: var(--color-cream);
+}
+.store .popover .allProducts {
+  margin-top: 10px;
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+  color: var(--green);
+  font-weight: 800;
+}
+@media (min-width: 801px) {
+  .store .popover {
+    width: min(32rem, 92vw);
+    max-width: none;
+    left: max(clamp(1rem, 4vw, 3rem), 50% - 40rem);
+    padding: 20px;
+  }
+  .categoryChoices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 16px;
+  }
+  .categoryChoices > :not(a) {
+    grid-column: 1/-1;
   }
 }

@@ -1,3 +1,4 @@
+import { notify } from "../../feedback";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -126,6 +127,7 @@ export function Planner({
       if (review) {
         await send(input, options, household, days);
         setSent(true);
+        notify("Basket added to cart.");
         void cache.invalidateQueries({ queryKey: ["cart"] });
       } else {
         const plan = await generate(input, household, days);

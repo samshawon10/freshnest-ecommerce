@@ -1,3 +1,4 @@
+import { notify } from "../../feedback";
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -140,8 +141,10 @@ export function AuthPage() {
           q.queryKey[0] !== "basket" && q.queryKey[0] !== "auth",
       });
       cache.setQueryData(["auth", "me"], data);
+      notify(register ? "Account created." : "Signed in.");
       navigate(destination(data), { replace: true });
     } catch (e) {
+      notify("Request unsuccessful.", "error");
       setError(problem(e));
     }
   });
@@ -151,6 +154,7 @@ export function AuthPage() {
     try {
       await signOut(cache);
     } catch (e) {
+      notify("Request unsuccessful.", "error");
       setError(problem(e));
       setWorking(false);
     }
@@ -170,6 +174,7 @@ export function AuthPage() {
         throw Error();
       window.location.assign(url.href);
     } catch (e) {
+      notify("Request unsuccessful.", "error");
       setError(problem(e));
       setWorking(false);
     }

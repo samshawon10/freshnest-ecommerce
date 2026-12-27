@@ -41,6 +41,7 @@ test.beforeAll(async () => {
     },
   });
   await server.listen();
+  mkdirSync(".cache/refined", { recursive: true });
   mkdirSync(".cache/p02-screenshots", { recursive: true });
 });
 test.afterAll(async () => {
@@ -270,8 +271,8 @@ test("P02 catalog, filters, wishlist, verified review ownership and responsive s
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
   }
-  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Delete review" }).click();
+  await page.locator(".swal2-confirm").click();
   await expect(page.getByText("No reviews yet.")).toBeVisible();
   await page.goto("/account");
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -589,13 +590,28 @@ test("P03.1 customer account, address lifecycle, cache isolation and responsive 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Hello, Dashboard" })).toBeVisible();
 
+  const openAccount = page.getByRole("button", { name: "Open navigation" });
+  await openAccount.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog",{name:"Account navigation"})).toBeVisible();
+  await expect(page.locator("body")).toHaveCSS("overflow","hidden");
+  await page.screenshot({path:".cache/refined/customer-drawer.png"});
+  await page.keyboard.press("Escape");
+  await expect(openAccount).toBeFocused();
+  await openAccount.click();
+  await page.mouse.click(380,120);
+  await expect(openAccount).toBeFocused();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content","noindex, nofollow");
   const accountNav = page.getByRole("navigation", { name: "Account sections" });
+  await page.getByRole("button", {name:"Open navigation"}).click();
   await accountNav.getByRole("link", { name: "Profile" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByRole("button", { name: "Edit profile" }).click();
   await page.getByLabel("Full name").fill("Dashboard Shopper Updated");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Dashboard Shopper Updated", { exact: true })).toBeVisible();
 
+  await page.getByRole("button", {name:"Open navigation"}).click();
   await accountNav.getByRole("link", { name: "Addresses" }).click();
   await page.getByRole("button", { name: "Add address" }).click();
   const fillAddress = async (recipient: string, street: string) => {
@@ -609,6 +625,7 @@ test("P03.1 customer account, address lifecycle, cache isolation and responsive 
   await fillAddress("Home Shopper", "12 Lake Road");
   await page.getByRole("dialog").getByRole("button", { name: "Add address" }).click();
   await expect(page.getByText("Address saved.")).toBeVisible();
+  await page.screenshot({path:".cache/refined/success.png"});
   await page.getByRole("button", { name: "Add address" }).click();
   await fillAddress("Work Shopper", "20 Market Street");
   await page.getByRole("dialog").getByRole("button", { name: "Add address" }).click();
@@ -623,17 +640,40 @@ test("P03.1 customer account, address lifecycle, cache isolation and responsive 
   await page.getByRole("button", { name: "Save address" }).click();
   await expect(page.getByText(/21 Market Street/)).toBeVisible();
   const workCardUpdated = page.locator(".addressCard").filter({ hasText: "Work Shopper" });
-  page.once("dialog", (dialog) => dialog.accept());
-  await workCardUpdated.getByRole("button", { name: "Delete" }).click();
+  const deleteButton = workCardUpdated.getByRole("button", { name: "Delete" });
+  let deletes = 0;
+  await page.route("**/api/v1/addresses/*", async route => {
+    if(route.request().method() !== "DELETE") return route.continue();
+    deletes++;
+    if(deletes===1) return route.fulfill({status:403,json:{error:{code:"FORBIDDEN",message:"Denied"}}});
+    return route.continue();
+  });
+  await deleteButton.click();
+  await expect(page.locator(".swal2-cancel")).toBeFocused();
+  await page.screenshot({path:".cache/refined/confirmation.png"});
+  await page.locator(".swal2-cancel").click();
+  await expect(deleteButton).toBeFocused();
+  expect(deletes).toBe(0);
+  await deleteButton.click();
+  await page.locator(".swal2-confirm").click();
+  await expect(page.locator(".swal2-toast")).toContainText("Changes could not be saved");
+  await expect(workCardUpdated).toBeVisible();
+  await page.screenshot({path:".cache/refined/failure.png"});
+  await deleteButton.click();
+  await page.locator(".swal2-confirm").click();
   await expect(page.locator(".addressCard").filter({ hasText: "Home Shopper" }).getByText("DEFAULT")).toBeVisible();
+  expect(deletes).toBe(2);
+  await page.unroute("**/api/v1/addresses/*");
   const privateRows = await page.evaluate(async () => (await (await fetch("/api/v1/addresses")).json()).data as { id: string }[]);
   expect(privateRows).toHaveLength(1);
   const formerAddressId = privateRows[0]!.id;
 
+  await page.getByRole("button", {name:"Open navigation"}).click();
   await accountNav.getByRole("link", { name: "Wishlist" }).click();
   await expect(page.getByRole("heading", { name: "Your wishlist" })).toBeVisible();
   await expect(page.getByText("Your wishlist is empty.")).toBeVisible();
   await page.goto("/account");
+  await page.getByRole("button", {name:"Open navigation"}).click();
   await page.getByRole("navigation", { name: "Account sections" }).getByRole("link", { name: "Reviews" }).click();
   await expect(page).toHaveURL(/\/products$/);
   await page.goto("/account/orders");
@@ -836,6 +876,7 @@ test("admin dashboard, redirects and pending login feedback", async ({
       await menu.focus();
       await page.keyboard.press("Enter");
       await expect(page.getByRole("dialog")).toBeVisible();
+      if(width===390) await page.screenshot({path:".cache/refined/admin-drawer.png"});
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog")).toBeHidden();
     } else {
@@ -858,4 +899,95 @@ test("admin dashboard, redirects and pending login feedback", async ({
   await page.getByRole("button", { name: "Admin profile" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/login.*signedOut/);
+});
+
+test("category popover and public and private metadata across navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?utm_source=test&token=secret#featured");
+  const canonical = page.locator("head link[rel=canonical]");
+  await expect(canonical).toHaveCount(1);
+  const origin = new URL((await canonical.getAttribute("href"))!).origin;
+  await expect(canonical).toHaveAttribute("href", origin + "/");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const trigger = page.getByRole("button", { name: "All categories" });
+  const panel = page.getByRole("navigation", { name: "Browse" });
+  await trigger.click();
+  const first = panel.locator(".categoryChoices a").first();
+  await expect(first).toBeVisible();
+  await page.screenshot({ path: ".cache/refined/categories1440.png" });
+  await page.getByRole("searchbox").click();
+  await expect(panel).toBeHidden();
+  await trigger.click();
+  const name = (await first.innerText()).trim();
+  const link = await first.getAttribute("href");
+  await first.click();
+  await expect(page).toHaveTitle(name + " · FreshNest");
+  await expect(canonical).toHaveAttribute("href", origin + link);
+  await page.goto(link + "&utm_source=test&code=sensitive");
+  await expect(canonical).toHaveAttribute("href", origin + link);
+  await expect(page.locator(".catalogCard").first()).toBeVisible();
+  await trigger.click();
+  const allProducts = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === "/api/v1/products" && !url.search && response.ok();
+  });
+  await panel.getByText("View all products").click();
+  await expect(page).toHaveURL(/\/products$/);
+  const product = page.locator(".catalogCard").first();
+  const productName = (await (await allProducts).json()).data[0].name;
+  await expect(product.locator("h2")).toHaveText(productName);
+  await product.locator("a").first().click();
+  await expect(page).toHaveTitle(productName + " · FreshNest");
+  await expect(page.locator("head title")).toHaveCount(1);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    await page.title(),
+  );
+  await expect(canonical).toHaveAttribute(
+    "href",
+    origin + new URL(page.url()).pathname,
+  );
+  await page.getByRole("link", { name: "Sign in" }).first().click();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex, nofollow",
+  );
+  await expect(canonical).toHaveCount(0);
+  await page.goto("/unknown-page");
+  await expect(page).toHaveTitle(/Page not found/);
+  await expect(canonical).toHaveCount(0);
+});
+
+test("category loading, failure, retry and empty state", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("console", message => {
+    if (message.type() === "error" && !/Failed to load resource: the server responded with a status of (401|503)/.test(message.text()))
+      errors.push(message.text());
+  });
+  let empty = false;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/categories", async (route) => {
+    await wait;
+    return empty
+      ? route.fulfill({ json: { data: [] } })
+      : route.fulfill({ status: 503, json: { error: { message: "Offline" } } });
+  });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "All categories" }).click();
+  const panel = page.getByRole("navigation", { name: "Browse" });
+  await expect(panel.getByRole("status")).toBeVisible();
+  release();
+  await expect(panel.getByText("Categories unavailable.")).toBeVisible();
+  empty = true;
+  await panel.getByRole("button", { name: /retry|try again/i }).click();
+  await expect(panel.getByText("No categories available.")).toBeVisible();
+  await panel.getByText("View all products").click();
+  await expect(page).toHaveURL(/\/products$/);
+  expect(errors).toEqual([]);
 });
