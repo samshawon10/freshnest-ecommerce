@@ -2,6 +2,7 @@ import { summaryQuery } from "@freshnest/shared";
 import { summarize } from "./modules/admin/summary.js";
 import { authentication } from "./modules/auth/router.js";
 import { planner } from "./modules/basket/router.js";
+import { catalogRouter } from "./modules/catalog/router.js";
 import express, { type ErrorRequestHandler } from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
@@ -28,7 +29,10 @@ function suspicious(value: unknown): boolean {
     )
   );
 }
-export function createApp(c: Config) {
+export function createApp(
+  c: Config,
+  options: { globalRequestLimit?: number } = {},
+) {
   const app = express(),
     server = createServer(app);
   const cookies = cookieParser();
@@ -38,7 +42,7 @@ export function createApp(c: Config) {
     cors({ origin: c.CLIENT_ORIGIN, credentials: true }),
     rateLimit({
       windowMs: 60000,
-      limit: 120,
+      limit: options.globalRequestLimit ?? 120,
       standardHeaders: true,
       legacyHeaders: false,
       handler: () => {
@@ -85,6 +89,7 @@ export function createApp(c: Config) {
     },
   );
   app.use("/api/v1/basket", planner);
+  app.use("/api/v1", catalogRouter(c));
   app.use(() => {
     throw new ApiError(404, "NOT_FOUND");
   });

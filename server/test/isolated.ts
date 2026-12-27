@@ -41,3 +41,25 @@ export async function isolatedDatabase(suite: "auth" | "test" | "browser") {
     throw e;
   }
 }
+
+export async function stopIsolatedDatabase(
+  db: Awaited<ReturnType<typeof isolatedDatabase>> | undefined,
+) {
+  const errors: unknown[] = [];
+  try {
+    await mongoose.disconnect();
+  } catch (error) {
+    errors.push(error);
+  }
+  if (db) {
+    try {
+      const stopped = await db.stop();
+      if (stopped !== true)
+        errors.push(new Error("Isolated MongoDB did not stop cleanly"));
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length)
+    throw new AggregateError(errors, "Isolated test database teardown failed");
+}

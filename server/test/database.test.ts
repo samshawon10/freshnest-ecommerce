@@ -1,5 +1,5 @@
 import { it, expect, beforeAll, afterAll } from "vitest";
-import { isolatedDatabase } from "./isolated.js";
+import { isolatedDatabase, stopIsolatedDatabase } from "./isolated.js";
 import mongoose from "mongoose";
 import { deductStock } from "../src/db.js";
 import { seedDevelopment } from "../src/fixtures.js";
@@ -11,8 +11,7 @@ beforeAll(async () => {
   db = await isolatedDatabase("test");
 });
 afterAll(async () => {
-  await mongoose.disconnect();
-  await db?.stop();
+  await stopIsolatedDatabase(db);
 });
 it("seeds twice and atomically sells only the last available pack", async () => {
   const password = randomUUID();

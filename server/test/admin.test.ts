@@ -2,7 +2,7 @@ import { it, expect, beforeAll, afterAll } from "vitest";
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { isolatedDatabase } from "./isolated.js";
+import { isolatedDatabase, stopIsolatedDatabase } from "./isolated.js";
 import { place } from "./order-fixtures.js";
 import { summarize } from "../src/modules/admin/summary.js";
 import { seedDevelopment } from "../src/fixtures.js";
@@ -15,8 +15,7 @@ beforeAll(async () => {
   db = await isolatedDatabase("test");
 });
 afterAll(async () => {
-  await mongoose.disconnect();
-  await db?.stop();
+  await stopIsolatedDatabase(db);
 });
 const c: Config = {
   NODE_ENV: "test",

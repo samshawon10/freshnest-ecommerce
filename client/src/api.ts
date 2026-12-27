@@ -15,6 +15,7 @@ export async function api<T>(
         : { "Content-Type": "application/json", "X-FreshNest": "1" },
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
   });
+  if (response.status === 204) return { data: undefined as T };
   const result: Result<T> = await response.json();
   if ("error" in result)
     throw Object.assign(new Error(result.error.message), {

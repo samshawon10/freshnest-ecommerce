@@ -1,6 +1,6 @@
 # FreshNest · P01.2
 
-Shared MERN foundation for a responsive Bangladeshi grocery store. The homepage and Smart Basket use live database reads. P02–P05 integrations are pending. [AGENTS.md](AGENTS.md) assigns ownership and dependencies. [API and data contracts](docs/api.md) define module handoffs. [Operations](docs/operations.md) covers recovery and performance.
+Shared MERN foundation for a responsive Bangladeshi grocery store. The homepage and Smart Basket use live database reads. P02 adds MongoDB-backed product discovery, detail and review reads, and customer wishlist/review endpoints. P04 cart integration and P05 catalog write integration remain handoffs. [AGENTS.md](AGENTS.md) assigns ownership and dependencies. [API and data contracts](docs/api.md) define module handoffs. [Operations](docs/operations.md) covers recovery and performance.
 
 ## Local setup
 
