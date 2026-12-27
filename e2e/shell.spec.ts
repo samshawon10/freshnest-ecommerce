@@ -13,8 +13,10 @@ import { test, expect } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { products, categories, transfer } from "@freshnest/shared";
 import { recommend } from "../server/src/modules/basket/recommend.js";
-import { Order, Product, User } from "../server/src/models.js";
+import { Conversation, Order, Product, User } from "../server/src/models.js";
 let server: ViteDevServer;
+const liveSupportSockets = (userId: string) => [...backend.io.sockets.sockets.values()]
+  .filter((socket) => socket.connected && socket.data.user?.id === userId).length;
 test.beforeAll(async () => {
   test.setTimeout(240000);
   db = await isolatedDatabase("browser");
@@ -37,7 +39,7 @@ test.beforeAll(async () => {
     server: {
       port: 5174,
       strictPort: true,
-      proxy: { "/api": target, "/socket.io": target },
+      proxy: { "/api": target, "/socket.io": { target, ws: true } },
     },
   });
   await server.listen();
@@ -992,6 +994,276 @@ test("category loading, failure, retry and empty state", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("P03.2B support, private notifications, account isolation and responsive states", async ({ browser }) => {
+  test.setTimeout(180000);
+  const widths = [320, 360, 390, 430, 768, 1024, 1280, 1440];
+  const screenshots: string[] = [];
+  const browserErrors: string[] = [];
+  const failedRequests: string[] = [];
+  mkdirSync(".cache/support", { recursive: true });
+  const customer = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  for (const p of [customer, admin]) {
+    p.on("pageerror", (error) => browserErrors.push(error.message));
+    p.on("console", (message) => {
+      if (message.type() === "error" && !/Failed to load resource: the server responded with a status of 401 \(Unauthorized\)/.test(message.text()))
+        browserErrors.push(message.text());
+    });
+    p.on("requestfailed", (request) => { if (request.failure()?.errorText !== "net::ERR_ABORTED") failedRequests.push(request.url()); });
+    await p.addInitScript(() => {
+      const values: number[] = [];
+      new PerformanceObserver((list) => { for (const entry of list.getEntries()) values.push(entry.startTime); }).observe({ type: "largest-contentful-paint", buffered: true });
+      (window as any).__supportLcp = values;
+    });
+  }
+  const capture = async (p: typeof customer, name: string, width: number) => {
+    await p.setViewportSize({ width, height: 900 });
+    await p.evaluate(() => document.fonts.ready);
+    const actual = await p.evaluate(() => document.documentElement.scrollWidth);
+    expect(actual, `${name} horizontal overflow at ${width}px`).toBe(width);
+    const path = `.cache/support/${name}-${width}.png`;
+    await p.screenshot({ path, fullPage: true });
+    screenshots.push(path);
+  };
+  const measurePage = async (p: typeof customer) => p.evaluate(() => ({
+    loadEventMs: performance.getEntriesByType("navigation")[0]?.loadEventEnd ?? 0,
+    lcpMs: (window as any).__supportLcp?.at(-1) ?? 0,
+  }));
+
+  try {
+    await customer.goto("/login");
+    await customer.getByLabel("Email address").fill("customer@freshnest.test");
+    await customer.getByLabel("Password", { exact: true }).fill(password);
+    await customer.getByRole("button", { name: "Sign in" }).click();
+    await expect(customer).toHaveURL(/\/account$/);
+    await customer.goto("/account/support");
+    await expect(customer.getByRole("heading", { name: "Customer support", level: 1 })).toBeVisible();
+    await expect(customer.getByText("Connected")).toBeVisible();
+    const customerCold = await measurePage(customer);
+    await customer.reload();
+    await expect(customer.getByRole("heading", { name: "Customer support", level: 1 })).toBeVisible();
+    const customerWarm = await measurePage(customer);
+    for (const width of widths) await capture(customer, "customer-empty", width);
+    await customer.getByRole("button", { name: "Start a conversation" }).first().click();
+    await expect(customer.getByLabel("Your message")).toBeVisible();
+    await customer.getByLabel("Your message").fill("Need help with an item.");
+    await customer.getByRole("button", { name: "Send message" }).click();
+    await expect(customer.getByText("Need help with an item.", { exact: true })).toBeVisible();
+    for (const width of widths) await capture(customer, "customer-active", width);
+
+    await admin.goto("/login");
+    await admin.getByLabel("Email address").fill("admin@freshnest.test");
+    await admin.getByLabel("Password", { exact: true }).fill(password);
+    await admin.getByRole("button", { name: "Sign in" }).click();
+    await expect(admin).toHaveURL(/\/admin$/);
+    await admin.goto("/admin/support");
+    await expect(admin.getByRole("heading", { name: "Customer support", level: 1 })).toBeVisible();
+    await expect(admin.getByRole("button", { name: /Waiting customer/ })).toBeVisible();
+    await expect(admin.getByText("Need help with an item.", { exact: true })).toHaveCount(0);
+    await admin.getByRole("button", { name: /Waiting customer/ }).click();
+    for (const width of widths) await capture(admin, "admin-unassigned", width);
+    await admin.getByRole("button", { name: "Claim conversation" }).click();
+    await expect(admin.getByText("Need help with an item.", { exact: true })).toBeVisible();
+    const serverAddress = backend.server.address();
+    if (!serverAddress || typeof serverAddress === "string") throw Error("No isolated support backend");
+    const apiBase = `http://127.0.0.1:${serverAddress.port}/api/v1`;
+    const sessions = await admin.context().cookies("http://localhost:5174");
+    const adminCookie = sessions.find((cookie) => cookie.name === "session")?.value;
+    if (!adminCookie) throw Error("Admin browser session cookie missing");
+    const latestConversation = await Conversation.findOne({ agent: await User.findOne({ email: "admin@freshnest.test" }).then((u) => u?._id) }).sort({ updatedAt: -1 }).orFail();
+    const conversationId = latestConversation.id;
+    const customerId = await User.findOne({ email: "customer@freshnest.test" }).then((user) => user!.id);
+    await expect.poll(() => liveSupportSockets(customerId)).toBe(1);
+    await admin.getByLabel("Reply to customer").fill("A support teammate has your message.");
+    const realtimeStarted = performance.now();
+    await admin.getByRole("button", { name: "Send reply" }).click();
+    await expect(admin.getByText("A support teammate has your message.", { exact: true })).toBeVisible();
+    await expect(customer.getByText("A support teammate has your message.", { exact: true })).toBeVisible();
+    const messageDeliveryMs = performance.now() - realtimeStarted;
+    await expect(customer.getByRole("status").filter({ hasText: "New support message" })).toBeVisible();
+    const notificationDeliveryMs = performance.now() - realtimeStarted;
+    for (const width of widths) await capture(admin, "admin-assigned", width);
+
+    await customer.goto("/account/support");
+    await expect(customer.getByRole("button", { name: /Support conversation/ })).toBeVisible();
+    await customer.getByRole("button", { name: /Support conversation/ }).click();
+    await expect(customer.getByText("A support teammate has your message.", { exact: true })).toBeVisible();
+    await customer.goto("/account/notifications");
+    await expect(customer.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+    await expect(customer.getByText("Support joined your conversation")).toBeVisible();
+    for (const width of widths) await capture(customer, "customer-notifications", width);
+
+    await admin.goto("/admin/notifications");
+    await expect(admin.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+    await expect(admin.getByText("New support request")).toBeVisible();
+    for (const width of widths) await capture(admin, "admin-notifications", width);
+
+    await customer.goto("/account/support");
+    await customer.getByRole("button", { name: /Support conversation/ }).click();
+    await expect(customer.getByText("A support teammate has your message.", { exact: true })).toBeVisible();
+    await admin.goto("/admin/support");
+    await admin.getByRole("tab", { name: "My conversations" }).click();
+    await admin.locator(".supportConversation").first().click();
+    await expect(admin.getByText("A support teammate has your message.", { exact: true })).toBeVisible();
+
+    const delivery = backend.sockets.deliverPrivate.bind(backend.sockets);
+    const droppedWhileConnected: string[] = [];
+    backend.sockets.deliverPrivate = async (userId, event, payload) => {
+      if (userId === customerId && ["message:created", "notification:created"].includes(event)) {
+        droppedWhileConnected.push(event);
+        return;
+      }
+      await delivery(userId, event, payload);
+    };
+    const connectedRecoveryStarted = performance.now();
+    try {
+      await admin.getByLabel("Reply to customer").fill("Saved update after a missed socket event.");
+      await admin.getByRole("button", { name: "Send reply" }).click();
+      await expect(admin.getByText("Saved update after a missed socket event.", { exact: true })).toBeVisible();
+      await expect(customer.getByText("Connected")).toBeVisible();
+      await expect(customer.getByText("Saved update after a missed socket event.", { exact: true })).toBeVisible({ timeout: 20_000 });
+      expect([...droppedWhileConnected].sort()).toEqual(["message:created", "notification:created"]);
+      expect(liveSupportSockets(customerId)).toBe(1);
+    } finally {
+      backend.sockets.deliverPrivate = delivery;
+    }
+    const connectedRecoveryMs = performance.now() - connectedRecoveryStarted;
+
+    const customerSocket = [...backend.io.sockets.sockets.values()].find((socket) => socket.connected && socket.data.user?.id === customerId);
+    if (!customerSocket) throw Error("Connected customer support socket missing before reconnect test");
+    let holdNextCustomerHandshake = false;
+    let reconnectHandshakeWasBlocked = false;
+    let releaseReconnectHandshake!: () => void;
+    const reconnectGate = new Promise<void>((resolve) => { releaseReconnectHandshake = resolve; });
+    backend.io.use((socket, next) => {
+      if (holdNextCustomerHandshake && socket.data.user?.id === customerId) {
+        holdNextCustomerHandshake = false;
+        reconnectHandshakeWasBlocked = true;
+        void reconnectGate.then(() => next());
+      } else next();
+    });
+    const reconnectStarted = performance.now();
+    holdNextCustomerHandshake = true;
+    const customerDisconnected = once(customerSocket, "disconnect");
+    customerSocket.conn.close();
+    await customerDisconnected;
+    try {
+      await expect.poll(() => reconnectHandshakeWasBlocked).toBe(true);
+      await expect.poll(() => liveSupportSockets(customerId)).toBe(0);
+      await admin.getByLabel("Reply to customer").fill("Recovered after reconnect.");
+      await admin.getByRole("button", { name: "Send reply" }).click();
+      await expect(admin.getByText("Recovered after reconnect.", { exact: true })).toBeVisible();
+      expect(liveSupportSockets(customerId)).toBe(0);
+      releaseReconnectHandshake();
+      await expect(customer.getByText("Connected")).toBeVisible({ timeout: 15_000 });
+      const reconnectedMs = performance.now() - reconnectStarted;
+      await expect(customer.getByText("Recovered after reconnect.", { exact: true })).toBeVisible({ timeout: 15_000 });
+      expect(liveSupportSockets(customerId)).toBeGreaterThan(0);
+      console.log("P03.2B_REALTIME", JSON.stringify({ environment: "local isolated MongoDB 8.2.11 replica set; Node 24; Chromium; localhost Vite/Express", normalMessageClickToVisibleMs: messageDeliveryMs, normalNotificationClickToVisibleMs: notificationDeliveryMs, connectedMissedEventRestRecoveryMs: connectedRecoveryMs, reconnectAndSyncMs: performance.now() - reconnectStarted, reconnectToConnectedMs: reconnectedMs, forcedDroppedEventsWhileConnected: droppedWhileConnected.length, missedMessageWasPersistedWithoutConnectedRecipient: true, recipientSocketConnectedAfterReconnect: liveSupportSockets(customerId) > 0 }));
+    } finally {
+      releaseReconnectHandshake();
+    }
+    await admin.getByRole("button", { name: "Close conversation" }).click();
+    await admin.getByRole("tab", { name: "Closed" }).click();
+    await admin.locator(".supportConversation").first().click();
+    await expect(admin.getByText("This conversation is closed.")).toBeVisible();
+    for (const width of widths) await capture(admin, "admin-closed", width);
+
+    await customer.goto("/account/support");
+    await customer.getByRole("button", { name: /Previous conversation/ }).click();
+    await expect(customer.getByText("This conversation is closed.")).toBeVisible();
+    for (const width of widths) await capture(customer, "customer-closed", width);
+
+    const perfCustomerEmail = `support-perf-${randomUUID()}@example.test`;
+    const mutationHeaders = { Origin: "http://localhost:5174", "X-FreshNest": "1", "Content-Type": "application/json" };
+    const registeredPerfCustomer = await fetch(`${apiBase}/auth/register`, { method: "POST", headers: mutationHeaders, body: JSON.stringify({ name: "Support Performance Sample", email: perfCustomerEmail, password: randomUUID() }) });
+    if (registeredPerfCustomer.status !== 201) throw Error(`Synthetic support API customer registration failed (${registeredPerfCustomer.status})`);
+    const perfCustomerCookie = registeredPerfCustomer.headers.get("set-cookie")?.split(";")[0];
+    if (!perfCustomerCookie) throw Error("Synthetic support API customer session missing");
+    const perfConversationResponse = await fetch(`${apiBase}/support/conversations`, { method: "POST", headers: { ...mutationHeaders, Cookie: perfCustomerCookie }, body: "{}" });
+    if (!perfConversationResponse.ok) throw Error(`Synthetic support conversation start failed (${perfConversationResponse.status})`);
+    const perfConversation = (await perfConversationResponse.json() as { data: { id: string } }).data;
+    const perfClaim = await fetch(`${apiBase}/support/conversations/${perfConversation.id}`, { method: "PATCH", headers: { ...mutationHeaders, Cookie: `session=${adminCookie}` }, body: JSON.stringify({ action: "claim" }) });
+    if (!perfClaim.ok) throw Error(`Synthetic support conversation claim failed (${perfClaim.status})`);
+    const messageWritePerf: Array<Record<string, unknown>> = [];
+    for (const concurrency of [1, 5, 10]) {
+      const durations: number[] = [];
+      let next = 0, errors = 0;
+      const sampleCount = 12;
+      const started = performance.now();
+      await Promise.all(Array.from({ length: concurrency }, async () => {
+        while (next < sampleCount) {
+          const sample = next++;
+          const at = performance.now();
+          try {
+            const response = await fetch(`${apiBase}/support/conversations/${perfConversation.id}/messages`, {
+              method: "POST",
+              headers: { ...mutationHeaders, Cookie: `session=${adminCookie}` },
+              body: JSON.stringify({ body: `Isolated message latency sample ${concurrency}-${sample}`, clientMessageId: randomUUID() }),
+            });
+            if (!response.ok) errors++;
+            await response.arrayBuffer();
+          } catch { errors++; }
+          durations.push(performance.now() - at);
+        }
+      }));
+      const elapsed = performance.now() - started;
+      const sorted = [...durations].sort((a, b) => a - b);
+      messageWritePerf.push({ path: "support/conversations/:id/messages POST", concurrency, sampleCount, errors, errorRatePct: errors / sampleCount * 100, avgMs: durations.reduce((sum, value) => sum + value, 0) / sampleCount, p50Ms: sorted[Math.ceil(sampleCount * 0.5) - 1], p95Ms: sorted[Math.ceil(sampleCount * 0.95) - 1], throughputPerSec: sampleCount / (elapsed / 1000) });
+    }
+    console.log("P03.2B_MESSAGE_WRITE_API", JSON.stringify({ environment: "local isolated MongoDB 8.2.11 replica set; localhost Express; synthetic customer with no connected browser", metrics: messageWritePerf }));
+
+    const perf: Array<Record<string, unknown>> = [];
+    const requests = [
+      "support/conversations?view=mine",
+      `support/conversations/${conversationId}/messages`,
+      "support/notifications",
+      "support/unread-counts",
+    ];
+    for (const concurrency of [1, 5, 10]) for (const path of requests) {
+      const samples: number[] = [];
+      let errors = 0, next = 0;
+      const total = 12;
+      const started = performance.now();
+      await Promise.all(Array.from({ length: concurrency }, async () => {
+        while (next < total) {
+          next++;
+          const at = performance.now();
+          try {
+            const response = await fetch(`${apiBase}/${path}`, { headers: { Cookie: `session=${adminCookie}` } });
+            if (!response.ok) errors++;
+            await response.arrayBuffer();
+          } catch { errors++; }
+          samples.push(performance.now() - at);
+        }
+      }));
+      const elapsed = performance.now() - started;
+      const sorted = [...samples].sort((a, b) => a - b);
+      perf.push({ path, concurrency, sampleCount: total, errors, errorRatePct: errors / total * 100, avgMs: samples.reduce((sum, value) => sum + value, 0) / samples.length, p50Ms: sorted[Math.ceil(sorted.length * 0.5) - 1], p95Ms: sorted[Math.ceil(sorted.length * 0.95) - 1], p99Ms: sorted[Math.ceil(sorted.length * 0.99) - 1], throughputPerSec: total / (elapsed / 1000) });
+    }
+    await expect(admin.getByRole("link", { name: "Customer support" })).toBeVisible();
+    expect(browserErrors).toEqual([]);
+    expect(failedRequests).toEqual([]);
+    console.log("P03.2B_BROWSER", JSON.stringify({ environment: "Node 24, Playwright Chromium channel, local Vite/Express, isolated MongoDB 8.2.11 replica set", widths, customerCold, customerWarm, supportApi: perf, consoleErrors: browserErrors.length, failedRequests: failedRequests.length, screenshots }));
+
+    await customer.getByRole("button", { name: "Sign out" }).first().click();
+    await expect(customer).toHaveURL(/\/login\?signedOut=1/);
+    await customer.goto("/register");
+    const secondEmail = `support-switch-${randomUUID()}@example.test`;
+    await customer.getByLabel("Full name").fill("Second Support Customer");
+    await customer.getByLabel("Email address").fill(secondEmail);
+    await customer.getByLabel("Password", { exact: true }).fill(password);
+    await customer.getByRole("button", { name: "Create account" }).click();
+    await expect(customer).toHaveURL(/\/account$/);
+    await customer.goto("/account/support");
+    await expect(customer.getByText("No conversations yet.")).toBeVisible();
+    await expect(customer.getByText("Need help with an item.", { exact: true })).toHaveCount(0);
+  } finally {
+    await customer.close();
+    await admin.close();
+  }
+});
+
 test("P03.2A security, password checks, confirmation, reauthentication and Google-only", async ({
   page,
 }) => {
@@ -1161,8 +1433,11 @@ test("P03.2A security, password checks, confirmation, reauthentication and Googl
   await replacement.fill(password);
   await repeat.fill(password);
   await page.request.post("/api/v1/auth/logout", { headers, data: {} });
-  await confirm();
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByText(/Your session ended/)).toBeVisible();
+  // Session revocation is now propagated through the authenticated support
+  // socket, so the account shell must leave immediately instead of waiting
+  // for a protected mutation to discover the revoked session.
+  expect((await page.request.get("/api/v1/me")).status()).toBe(401);
+  await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   expect(failures).toEqual([]);
 });

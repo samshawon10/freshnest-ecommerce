@@ -1,0 +1,157 @@
+.supportPage {
+  --support-green: #2f6d43;
+  --support-ink: #20342a;
+  --support-muted: #718078;
+  --support-line: #e4ebe4;
+  min-width: 0;
+  padding: 0.25rem 0 1rem;
+  color: var(--support-ink);
+}
+.supportHeading,
+.supportThreadHead,
+.supportListHead,
+.supportComposerFoot,
+.notificationPages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.supportHeading { margin: 0 0 1.25rem; }
+.supportHeading small,
+.supportThreadHead small {
+  color: #527e56;
+  font-size: 0.66rem;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+}
+.supportHeading h2 { margin: 0.22rem 0; font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -0.04em; }
+.supportHeading p { margin: 0; color: var(--support-muted); }
+.supportConnection {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  border: 1px solid var(--support-line);
+  border-radius: 999px;
+  background: white;
+  padding: 0.45rem 0.75rem;
+  color: #586960;
+  font-size: 0.77rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.supportConnection i { width: 0.48rem; height: 0.48rem; border-radius: 50%; background: #a7b0aa; }
+.supportConnection.connected i { background: #2d9b53; box-shadow: 0 0 0 3px #2d9b5318; }
+.supportConnection.reconnecting i,
+.supportConnection.connecting i { background: #d39032; }
+.supportLayout { display: grid; grid-template-columns: minmax(235px, 0.34fr) minmax(0, 1fr); gap: 1rem; min-width: 0; }
+.supportList,
+.supportThread,
+.notificationCard {
+  min-width: 0;
+  border: 1px solid var(--support-line);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 8px 28px #164e3508;
+}
+.supportList { align-self: start; padding: 0.7rem; }
+.supportListHead { min-height: 2.7rem; padding: 0 0.4rem 0.55rem; color: #3e5747; font-size: 0.85rem; font-weight: 800; }
+.supportListHead span { display: flex; align-items: center; gap: 0.55rem; }
+.supportListHead svg { width: 1rem; height: 1rem; color: var(--support-green); }
+.supportListHead small { display: grid; min-width: 1.55rem; height: 1.55rem; padding: 0 0.35rem; place-items: center; border-radius: 999px; background: #eef4ec; color: var(--support-green); font-size: 0.7rem; }
+.supportConversation { display: flex; width: 100%; min-height: 4.35rem; align-items: center; gap: 0.65rem; padding: 0.65rem; border: 0; border-radius: 0.7rem; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.supportConversation:hover,
+.supportConversation.selected { background: #f0f6ef; }
+.supportConversationIcon,
+.notificationIcon { display: grid; flex: 0 0 2.25rem; width: 2.25rem; height: 2.25rem; place-items: center; border-radius: 0.72rem; background: #e8f1e5; color: var(--support-green); }
+.supportConversationIcon svg,
+.notificationIcon svg { width: 1.12rem; height: 1.12rem; }
+.supportConversationCopy { display: grid; min-width: 0; flex: 1; gap: 0.22rem; }
+.supportConversationCopy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78rem; }
+.supportConversationCopy small { overflow: hidden; color: var(--support-muted); text-overflow: ellipsis; white-space: nowrap; font-size: 0.69rem; }
+.supportBadge { display: grid; flex: 0 0 auto; min-width: 1.45rem; height: 1.45rem; padding: 0 0.3rem; place-items: center; border-radius: 999px; background: #2f6d43; color: white; font-size: 0.68rem; font-weight: 800; }
+.supportEmptyList { margin: 0.25rem; padding: 1rem 0.5rem; color: var(--support-muted); font-size: 0.8rem; }
+.supportListPages { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; margin-top: 0.45rem; padding: 0.55rem 0.35rem 0.1rem; border-top: 1px solid var(--support-line); color: var(--support-muted); font-size: 0.7rem; }
+.supportListPages button { border: 0; background: transparent; color: var(--support-green); font: inherit; font-weight: 750; cursor: pointer; }
+.supportListPages button:disabled { color: #a1aaa3; cursor: default; }
+.supportStart { width: 100%; margin-top: 0.55rem; justify-content: center; }
+.supportThread { display: flex; min-height: 31rem; flex-direction: column; overflow: hidden; }
+.supportThreadHead { flex: 0 0 auto; min-height: 4.7rem; padding: 0.85rem 1.1rem; border-bottom: 1px solid var(--support-line); }
+.supportThreadHead h3 { margin: 0.16rem 0 0; font-size: 1rem; }
+.supportThreadHead > div { min-width: 0; overflow-wrap: anywhere; }
+.supportClose { display: inline-flex; align-items: center; gap: 0.35rem; background: white; color: #5c6c61; border: 1px solid var(--support-line); }
+.supportBack { display: none; border: 0; background: transparent; color: var(--support-green); }
+.supportMessages { display: flex; min-height: 13rem; max-height: min(54vh, 35rem); flex: 1; flex-direction: column; gap: 0.8rem; overflow: auto; padding: 1rem; overscroll-behavior: contain; }
+.supportBubble { max-width: min(82%, 42rem); align-self: flex-start; border: 1px solid #e5ece4; border-radius: 1rem 1rem 1rem 0.25rem; background: #f5f8f3; padding: 0.72rem 0.85rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.supportBubble.own { align-self: flex-end; border-color: #d2e4d1; border-radius: 1rem 1rem 0.25rem 1rem; background: #eaf4e8; }
+.supportBubble footer { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.5rem; color: var(--support-muted); font-size: 0.66rem; }
+.supportBubble footer span { font-weight: 750; }
+.supportComposer { display: grid; gap: 0.55rem; padding: 0.8rem; border-top: 1px solid var(--support-line); background: #fcfdfb; }
+.supportComposer textarea { width: 100%; min-height: 3.5rem; resize: vertical; border: 1px solid #dce6dc; border-radius: 0.75rem; background: white; padding: 0.75rem; color: var(--support-ink); font: inherit; }
+.supportComposer textarea:focus-visible { outline: 3px solid #a9d0a8; outline-offset: 2px; }
+.supportComposerFoot { align-items: flex-end; }
+.supportComposerFoot small { max-width: 65%; color: var(--support-muted); font-size: 0.68rem; }
+.supportComposerFoot button { display: inline-flex; align-items: center; gap: 0.4rem; }
+.supportError { margin: 0; color: #a23a2c; font-size: 0.78rem; }
+.supportClosed { display: flex; align-items: center; gap: 0.6rem; padding: 1rem; background: #f5f7f4; color: #586960; font-size: 0.8rem; }
+.supportClosed svg { flex: 0 0 auto; color: var(--support-green); }
+.supportBlank { display: flex; min-height: 15rem; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; color: var(--support-muted); text-align: center; }
+.supportBlank > svg { width: 2rem; height: 2rem; color: #65926b; }
+.supportBlank h3 { margin: 0.8rem 0 0.2rem; color: var(--support-ink); }
+.supportBlank p { max-width: 26rem; margin: 0.25rem 0 1rem; font-size: 0.85rem; }
+.supportTabs { display: flex; gap: 0.35rem; margin: 0 0 0.9rem; overflow-x: auto; }
+.supportTabs button { flex: 0 0 auto; min-height: 2.5rem; padding: 0.55rem 0.8rem; border: 1px solid var(--support-line); border-radius: 0.65rem; background: white; color: #4a5d50; font-weight: 700; cursor: pointer; }
+.supportTabs button[aria-selected="true"] { border-color: var(--support-green); background: var(--support-green); color: white; }
+.adminSupportLayout { grid-template-columns: minmax(250px, 0.36fr) minmax(0, 1fr); }
+.notificationList { display: grid; gap: 0.75rem; }
+.notificationCard { display: flex; align-items: flex-start; gap: 0.85rem; padding: 1rem; }
+.notificationCard.unread { border-left: 3px solid #59915d; background: #fcfefb; }
+.notificationCopy { min-width: 0; flex: 1; }
+.notificationCopy h3 { margin: 0 0 0.25rem; font-size: 0.9rem; }
+.notificationCopy p { margin: 0 0 0.5rem; color: #586960; font-size: 0.82rem; }
+.notificationCopy time { color: var(--support-muted); font-size: 0.7rem; }
+.notificationActions { display: grid; justify-items: end; gap: 0.45rem; }
+.notificationActions a,
+.notificationActions button { display: inline-flex; align-items: center; gap: 0.35rem; border: 0; background: transparent; color: var(--support-green); font-size: 0.75rem; font-weight: 750; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.notificationActions button { color: #526157; }
+.notificationPages { justify-content: center; padding: 1rem; }
+.notificationPages span { color: var(--support-muted); font-size: 0.8rem; }
+.supportSpin { animation: support-spin 0.9s linear infinite; }
+.adminNavBadge { display: grid; min-width: 1.4rem; height: 1.4rem; margin-left: auto; padding: 0 0.28rem; place-items: center; border-radius: 999px; background: #deeedc; color: #285a39; font-size: 0.65rem; }
+.accountNavBadge { display: grid; flex: 0 0 auto; min-width: 1.35rem; height: 1.35rem; padding: 0 0.25rem; place-items: center; border-radius: 999px; background: #2f6d43; color: white; font-size: 0.65rem; font-weight: 800; }
+.accountNav nav > a .accountNavBadge + svg { margin-left: auto; }
+@keyframes support-spin { to { transform: rotate(360deg); } }
+@media (max-width: 850px) {
+  .supportLayout { grid-template-columns: minmax(0, 1fr); }
+  .supportThread { min-height: 27rem; }
+  .customerSupportLayout .supportThread { display: none; }
+  .customerSupportLayout.conversationSelected .supportList { display: none; }
+  .customerSupportLayout.conversationSelected .supportThread { display: flex; min-height: min(72vh, 46rem); }
+  .adminSupportLayout.conversationSelected .supportList { display: none; }
+  .adminSupportLayout.conversationSelected .supportThread { min-height: min(72vh, 46rem); }
+  .supportBack { display: inline-flex; align-items: center; justify-content: center; min-width: 2.5rem; min-height: 2.5rem; }
+  .supportClose { margin-left: auto; }
+  .adminNavBadge { display: none; }
+}
+@media (max-width: 520px) {
+  .supportPage { padding-top: 0; }
+  .supportHeading { align-items: flex-start; }
+  .supportHeading p { max-width: 16rem; font-size: 0.82rem; }
+  .supportConnection { padding: 0.35rem 0.55rem; font-size: 0.67rem; }
+  .supportThread { min-height: 26rem; }
+  .supportTabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.3rem; }
+  .supportTabs button { min-width: 0; padding-inline: 0.35rem; font-size: 0.7rem; white-space: normal; }
+  .supportThreadHead { padding: 0.7rem; }
+  .supportThreadHead h3 { font-size: 0.94rem; }
+  .supportClose { width: 2.35rem; min-width: 2.35rem; height: 2.35rem; padding: 0; justify-content: center; overflow: hidden; font-size: 0; }
+  .supportClose svg { flex: 0 0 auto; }
+  .supportMessages { max-height: 58vh; padding: 0.75rem; }
+  .supportBubble { max-width: 92%; }
+  .supportComposer { padding: 0.65rem; }
+  .supportComposerFoot { align-items: center; }
+  .supportComposerFoot small { max-width: 52%; font-size: 0.64rem; }
+  .supportComposerFoot button { min-height: 2.6rem; padding-inline: 0.65rem; font-size: 0.75rem; }
+  .notificationCard { flex-wrap: wrap; padding: 0.8rem; }
+  .notificationCopy { flex-basis: calc(100% - 3.2rem); }
+  .notificationActions { display: flex; width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+}

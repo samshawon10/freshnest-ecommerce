@@ -4,6 +4,7 @@ import { Link, NavLink, Navigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Boxes,
+  Bell,
   ChartNoAxesCombined,
   ChevronDown,
   Headset,
@@ -21,6 +22,8 @@ import { AuthPage, useAccount, signOut } from "../auth/AuthPage";
 import { Brand } from "../home/Store";
 import { ErrorState, Loading } from "../../ui";
 import { Overview } from "./Overview";
+import { AdminSupport, NotificationsPage } from "../support/SupportPages";
+import { useSupportCounts } from "../support/realtime";
 import "./admin.css";
 
 type Section = {
@@ -30,6 +33,7 @@ type Section = {
   group: string;
   Page?: ComponentType;
 };
+function AdminNotifications() { return <NotificationsPage admin />; }
 export const sections: Section[] = [
   {
     path: "",
@@ -60,9 +64,11 @@ export const sections: Section[] = [
     title: "Customer support",
     icon: Headset,
     group: "Service",
+    Page: AdminSupport,
   },
+  { path: "notifications", title: "Notifications", icon: Bell, group: "Service", Page: AdminNotifications },
 ];
-function Navigation() {
+function Navigation({ counts }: { counts: { conversations: number; notifications: number } }) {
   return (
     <>
       <Brand />
@@ -78,6 +84,7 @@ function Navigation() {
             >
               <Icon size={19} />
               <span>{title}</span>
+              {((path === "support" && counts.conversations > 0) || (path === "notifications" && counts.notifications > 0)) && <b className="adminNavBadge" aria-label={path === "support" ? `${counts.conversations} unread conversations` : `${counts.notifications} unread notifications`}>{path === "support" ? counts.conversations : counts.notifications}</b>}
             </NavLink>
           </div>
         ))}
@@ -93,6 +100,8 @@ export default function AdminLayout() {
   const { pathname, search } = useLocation();
   const session = useAccount(true);
   const cache = useQueryClient();
+  const supportCounts = useSupportCounts(session.data?.id);
+  const counts = supportCounts.data ?? { conversations: 0, notifications: 0 };
   const [collapsed, setCollapsed] = useState(false),
     [open, setOpen] = useState(false),
     [signingOut, setSigningOut] = useState(false),
@@ -147,7 +156,7 @@ export default function AdminLayout() {
         Skip to workspace
       </a>
       <aside className="rail">
-        <Navigation />
+        <Navigation counts={counts} />
       </aside>
 
       <div className="workspace">
@@ -161,7 +170,7 @@ export default function AdminLayout() {
             <PanelLeft size={20} />
           </button>
           <Drawer label="Admin navigation" breakpoint={1060}>
-            <Navigation />
+            <Navigation counts={counts} />
           </Drawer>
           <h1>{title === "Overview" ? "Dashboard" : title}</h1>
           <div className="identity" ref={menu}>

@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource-variable/manrope";
 import "./theme.css";
 import { Store } from "./features/home/Store";
+import { SupportRealtimeProvider } from "./features/support/realtime";
 import "./features/home/store.css";
 const client = new QueryClient({
   defaultOptions: { queries: { staleTime: 30000, retry: 1 } },
@@ -16,8 +17,10 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={client}>
       <BrowserRouter>
         <HelmetProvider>
-          <PageMeta />
-          <Store />
+          <SupportRealtimeProvider>
+            <PageMeta />
+            <Store />
+          </SupportRealtimeProvider>
         </HelmetProvider>
       </BrowserRouter>
     </QueryClientProvider>

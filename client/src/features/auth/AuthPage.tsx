@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { registration, login, type Profile } from "@freshnest/shared";
 import { api } from "../../api";
+import { clearSupportPrivateState } from "../support/realtime";
 import {
   Button,
   Form,
@@ -80,6 +81,7 @@ export async function signOut(cache: ReturnType<typeof useQueryClient>) {
   } catch (e) {
     if ((e as { status?: number }).status !== 401) throw e;
   }
+  clearSupportPrivateState(cache);
   cache.clear();
   window.location.replace("/login?signedOut=1");
 }
@@ -136,6 +138,7 @@ export function AuthPage() {
         "POST",
         parsed.data,
       );
+      clearSupportPrivateState(cache);
       cache.removeQueries({
         predicate: (q) =>
           q.queryKey[0] !== "basket" && q.queryKey[0] !== "auth",
