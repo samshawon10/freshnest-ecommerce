@@ -3,6 +3,7 @@ import { summarize } from "./modules/admin/summary.js";
 import { authentication } from "./modules/auth/router.js";
 import { planner } from "./modules/basket/router.js";
 import { catalogRouter } from "./modules/catalog/router.js";
+import { accountRouter } from "./modules/account/router.js";
 import express, { type ErrorRequestHandler } from "express";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
@@ -77,6 +78,7 @@ export function createApp(
     res.json({ data: { status: "ok" } });
   });
   app.use("/api/v1", authentication(c));
+  app.use("/api/v1", accountRouter(c));
   app.get(
     "/api/v1/admin/summary",
     authorize(c, "admin"),

@@ -10,9 +10,10 @@ Each member independently prompts, implements and tests their own module against
 |---|---|---|
 | P01 | Member 1 owns architecture, MERN foundation, MongoDB design, global design system, homepage, navigation, footer, advanced Smart Grocery Basket, security audit, final integration and performance optimization | Extend client/src/main.tsx and theme.css. Use ProductDTO, Basket, basket, transfer, Transfer, Product and Category. Consume P02 reads and P04 transfer with P03 identity. |
 | P02 | Member 2 owns customer catalog, categories, product details, search, filtering, sorting, pagination, wishlist, ratings and reviews | Product, Category, Review, User and delivered Order reads; consume P04 cart APIs when available. |
-| P03 | Member 3 owns profiles, addresses, password change, customer support and notifications; P01.1 authentication remains Member 1 | User, Address, roles, Session, async issueToken, cookieOptions, principal and authorize. Coordinate shared customer-facing contracts with P02. |
+| P03.1 | Member 3 owns customer dashboard, profile and shipping addresses | User, Address, Profile, authenticated customer identity and authorize. |
+| P03.2 | Member 2 owns password changes, session revocation, customer/admin support, conversations, messages, Socket.IO support and notifications | Reuse P01.1 authentication and shared account layout/navigation integration points. |
 | P04 | Member 4 owns cart, checkout, SSLCOMMERZ sandbox, COD, order processing and delivery tracking | Cart, Order, Payment, Address, InventoryMovement, lines, transfer, orderFlow, paymentFlow and server/src/db.ts deductStock. Consume P02 catalog and P03 identity. |
-| P05 | Member 5 extends the P01.2 dashboard and owns product CRUD, inventory management and real-time customer support | Product, Category, InventoryMovement, Conversation, Message, movementKinds, chatStates and authenticated io from server/src/app.ts createApp. Reuse P03 role and P04 order transitions. |
+| P05 | Member 5 extends the P01.2 dashboard and owns product CRUD, category management, inventory, coupons and promotions | Product, Category, InventoryMovement and authenticated admin role. Reuse P04 order transitions. |
 | P06 | All five, coordinated by Member 1 | Integrate P01–05, verify complete journeys, accessibility, security, recovery and performance. |
 
 ## Common files and boundaries
