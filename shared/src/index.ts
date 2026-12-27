@@ -104,6 +104,9 @@ const password = z
     (s) => new TextEncoder().encode(s).length <= 72,
     "Use at most 72 UTF-8 bytes.",
   );
+export const passwordChange = z.strictObject({ currentPassword: password, newPassword: password });
+export type PasswordChange = z.infer<typeof passwordChange>;
+export type SecurityMethods = { localPassword: boolean; google: boolean };
 export const login = z.strictObject({ email: accountEmail, password });
 export const registration = login.extend({
   name: z.string().trim().min(1, "Enter your name.").max(200),

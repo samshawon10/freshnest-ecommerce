@@ -63,7 +63,7 @@ export function PageMeta() {
   const slug = pathname.split("/")[2];
   const category = new URLSearchParams(search).get("category");
   const product = useQuery({
-    ...productOptions(pathname.startsWith("/products/") ? slug ?? "" : ""),
+    ...productOptions(pathname.startsWith("/products/") ? (slug ?? "") : ""),
     enabled: false,
   });
   const categories = useQuery({ ...categoryOptions, enabled: false });
@@ -126,6 +126,13 @@ export function PageMeta() {
   const page = pages[pathname];
   if (page)
     return <Metadata title={page[0]} description={page[1]} path={pathname} />;
+  if (pathname === "/account/security")
+    return (
+      <Metadata
+        title="Account security"
+        description="Review your FreshNest sign-in methods and manage your password."
+      />
+    );
   const area = pathname.split("/")[1]!;
   const privatePages: Record<string, string> = {
     login: "Sign in",

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { id, type Role } from "@freshnest/shared";
@@ -30,9 +31,20 @@ export const cookieOptions = (c: Config) => ({
 });
 const claims = { issuer: "freshnest", audience: "freshnest-web" };
 export async function issueToken(c: Config, sub: string, version: number) {
-  const session = await Session.create({
-    user: id.parse(sub),
-    expiresAt: new Date(Date.now() + cookieOptions(c).maxAge),
+  const session = await mongoose.connection.transaction(async (tx) => {
+    // Serialize issuance with revocation. Reject credentials verified on an older version.
+    const user = id.parse(sub);
+    const lock = await User.updateOne(
+      { _id: user, active: true, sessionVersion: version },
+      // A timestamp alone could be unchanged within one millisecond.
+      { $inc: { __v: 1 } },
+      { session: tx, timestamps: false },
+    );
+    if (!lock.matchedCount) throw new ApiError(401, "UNAUTHORIZED");
+    return new Session({
+      user,
+      expiresAt: new Date(Date.now() + cookieOptions(c).maxAge),
+    }).save({ session: tx });
   });
   return jwt.sign({ sub, version, jti: session.id }, c.JWT_SECRET, {
     ...claims,
@@ -61,21 +73,26 @@ export async function activeSession(c: Config, token: unknown) {
   } catch {
     return null;
   }
-  if (
-    !(await Session.exists({
-      _id: payload.jti,
-      user: payload.sub,
-      expiresAt: { $gt: new Date() },
-    }))
-  )
-    return null;
+  const stored = await Session.findOne({
+    _id: payload.jti,
+    user: payload.sub,
+    expiresAt: { $gt: new Date() },
+  }).select("expiresAt");
+  if (!stored) return null;
+  const expiresAt = Math.min(payload.exp * 1000, stored.expiresAt.getTime());
   const account = await User.findOne({
     _id: payload.sub,
     sessionVersion: payload.version,
     active: true,
   }).select("role");
-  return account?.role
-    ? { id: account.id as string, role: account.role, sessionId: payload.jti }
+  return account?.role && expiresAt > Date.now()
+    ? {
+        id: account.id as string,
+        role: account.role,
+        sessionId: payload.jti,
+        version: payload.version,
+        expiresAt,
+      }
     : null;
 }
 export async function principal(c: Config, token: unknown) {
