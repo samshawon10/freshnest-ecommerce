@@ -991,3 +991,178 @@ test("category loading, failure, retry and empty state", async ({ page }) => {
   await expect(page).toHaveURL(/\/products$/);
   expect(errors).toEqual([]);
 });
+
+test("P03.2A security, password checks, confirmation, reauthentication and Google-only", async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const failures: string[] = [];
+  page.on("pageerror", (e) => failures.push(e.name));
+  page.on("console", (m) => {
+    if (
+      m.type() === "error" &&
+      !/Failed to load resource: the server responded with a status of (400|401|429|503)/.test(
+        m.text(),
+      )
+    )
+      failures.push(m.type());
+  });
+  page.on("requestfailed", (r) => {
+    if (r.failure()?.errorText !== "net::ERR_ABORTED")
+      failures.push(new URL(r.url()).pathname);
+  });
+  const origin = "http://localhost:5174";
+  const email = randomUUID() + "@example.test";
+  const headers = { Origin: origin, "X-FreshNest": "1" };
+  const registration = await page.request.post("/api/v1/auth/register", {
+    headers,
+    data: { email, password, name: "Security Shopper" },
+  });
+  expect(registration.status()).toBe(201);
+  const shot = (name: string) =>
+    page.screenshot({
+      path: ".cache/security-ui/" + name + ".png",
+      fullPage: true,
+    });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.screenshot({ path: ".cache/security-ui/drawer.png" });
+  await page.getByRole("link", { name: "Account security" }).click();
+  await expect(page).toHaveTitle(/Account security/);
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    "content",
+    "noindex, nofollow",
+  );
+  const current = page.locator("input[name=currentPassword]"),
+    replacement = page.locator("input[name=newPassword]"),
+    repeat = page.locator("input[name=confirmation]");
+  const submit = page.getByRole("button", {
+    name: "Change password",
+    exact: true,
+  });
+  await expect(current).toBeVisible();
+  for (const [width, height] of [
+    [320, 740],
+    [360, 800],
+    [390, 844],
+    [430, 932],
+    [768, 1024],
+    [1024, 768],
+    [1280, 800],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await current.focus();
+    await page.keyboard.press("Tab");
+    const show = page.getByRole("button", { name: "Show current password" });
+    await expect(show).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(current).toHaveAttribute("type", "text");
+    if (width === 390) await shot("visibility");
+    await page.keyboard.press("Enter");
+    await expect(current).toHaveAttribute("type", "password");
+    await expect(submit).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+    await shot(String(width));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await submit.click();
+  await expect(current).toHaveAttribute("aria-invalid", "true");
+  await shot("validation");
+  const newer = randomUUID();
+  const fill = async (old: string) => {
+    await current.fill(old);
+    await replacement.fill(newer);
+    await repeat.fill(newer);
+  };
+  await fill(password);
+  await repeat.fill(randomUUID());
+  await submit.click();
+  await expect(page.getByText("Passwords do not match.")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(current).toHaveValue("");
+  let changes = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/auth/password/change")) changes++;
+  });
+  await fill(password);
+  await submit.click();
+  await expect(page.locator(".swal2-cancel")).toBeFocused();
+  await shot("confirm");
+  await page.keyboard.press("Escape");
+  await expect(submit).toBeEnabled();
+  expect(changes).toBe(0);
+  await shot("cancel");
+  const confirm = async () => {
+    await submit.click();
+    await page.locator(".swal2-confirm").click();
+  };
+  await fill(randomUUID());
+  await confirm();
+  await expect(page.getByText("Current password is incorrect.")).toBeVisible();
+  await shot("incorrect");
+  await fill(password);
+  for (const status of [429, 503]) {
+    await page.route(
+      "**/auth/password/change",
+      (r) =>
+        r.fulfill({
+          status,
+          json: { error: { code: "ERROR", message: "Failure" } },
+        }),
+      { times: 1 },
+    );
+    await confirm();
+    await expect(page.locator(".securityArea [role=alert]")).toContainText(
+      status === 429 ? "Too many" : "Could not confirm",
+    );
+  }
+  await confirm();
+  await expect(
+    page.getByRole("button", { name: /Changing password/ }),
+  ).toBeDisabled();
+  await expect(page).toHaveURL(/\/login$/, { timeout: 15000 });
+  await expect(page.getByText(/Password changed\. Sign in/)).toBeVisible();
+  await expect(current).toHaveCount(0);
+  await shot("success");
+  expect((await page.request.get("/api/v1/me")).status()).toBe(401);
+  const login = (value: string) =>
+    page.request.post("/api/v1/auth/login", {
+      headers,
+      data: { email, password: value },
+    });
+  expect((await login(password)).status()).toBe(401);
+  expect((await login(newer)).status()).toBe(200);
+  // A real session on a disposable account with the Google-only credential shape.
+  await User.updateOne(
+    { email },
+    { $set: { googleSub: randomUUID() }, $unset: { passwordHash: 1 } },
+  );
+  await page.goto("/account/security");
+  await expect(page.getByText(/Google manages/)).toBeVisible();
+  await expect(current).toHaveCount(0);
+  await shot("google");
+  await User.updateOne(
+    { email },
+    {
+      $set: {
+        passwordHash: await (await import("bcrypt")).default.hash(newer, 12),
+      },
+    },
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Password and Google" }),
+  ).toBeVisible();
+  await fill(newer);
+  await replacement.fill(password);
+  await repeat.fill(password);
+  await page.request.post("/api/v1/auth/logout", { headers, data: {} });
+  await confirm();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText(/Your session ended/)).toBeVisible();
+  expect(failures).toEqual([]);
+});

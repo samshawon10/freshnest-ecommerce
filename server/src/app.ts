@@ -1,3 +1,5 @@
+import { secureSockets } from "./sockets.js";
+import { sessionService } from "./modules/auth/sessions.js";
 import { summaryQuery } from "@freshnest/shared";
 import { summarize } from "./modules/admin/summary.js";
 import { authentication } from "./modules/auth/router.js";
@@ -13,13 +15,7 @@ import cookieParser from "cookie-parser";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { ZodError } from "zod";
-import {
-  authorize,
-  validate,
-  ApiError,
-  principal,
-  type Config,
-} from "./security.js";
+import { authorize, validate, ApiError, type Config } from "./security.js";
 function suspicious(value: unknown): boolean {
   return (
     !!value &&
@@ -77,7 +73,15 @@ export function createApp(
       throw new ApiError(503, "DATABASE_UNAVAILABLE");
     res.json({ data: { status: "ok" } });
   });
-  app.use("/api/v1", authentication(c));
+  const io = new Server(server, {
+    cors: { origin: c.CLIENT_ORIGIN, credentials: true },
+    maxHttpBufferSize: 65536,
+    allowRequest: (req, cb) => cb(null, req.headers.origin === c.CLIENT_ORIGIN),
+  });
+  io.engine.use(cookies);
+  const sockets = secureSockets(io, c);
+  const sessions = sessionService(sockets);
+  app.use("/api/v1", authentication(c, sessions));
   app.use("/api/v1", accountRouter(c));
   app.get(
     "/api/v1/admin/summary",
@@ -117,30 +121,5 @@ export function createApp(
     });
   };
   app.use(errors);
-  const io = new Server(server, {
-    cors: { origin: c.CLIENT_ORIGIN, credentials: true },
-    maxHttpBufferSize: 65536,
-    allowRequest: (req, cb) => cb(null, req.headers.origin === c.CLIENT_ORIGIN),
-  });
-  io.engine.use(cookies);
-  io.use(async (socket, next) => {
-    try {
-      const token = (socket.request as express.Request).cookies.session;
-      const user = await principal(c, token);
-      if (!user) return next(new Error("Unauthorized"));
-      socket.data.user = user;
-      socket.use(async (_packet, done) => {
-        const current = await principal(c, token).catch(() => null);
-        if (!current || current.role !== user.role) {
-          socket.disconnect(true);
-          return;
-        }
-        done();
-      });
-      next();
-    } catch {
-      next(new Error("Unauthorized"));
-    }
-  });
-  return { app, server, io };
+  return { app, server, io, sockets, sessions };
 }

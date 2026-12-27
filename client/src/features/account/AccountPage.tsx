@@ -1,3 +1,4 @@
+import { AccountSecurity } from "./AccountSecurity";
 import { notify, confirmDelete } from "../../feedback";
 import { Drawer } from "../../Drawer";
 import { useEffect, useRef, useState } from "react";
@@ -242,6 +243,7 @@ export default function AccountPage() {
     { path: "", title: "Overview", icon: House },
     { path: "profile", title: "Profile", icon: CircleUserRound },
     { path: "addresses", title: "Addresses", icon: MapPin },
+    { path: "security", title: "Account security", icon: ShieldCheck },
     { path: "wishlist", title: "Wishlist", icon: Heart, href: "/wishlist" },
     {
       path: "reviews",
@@ -259,11 +261,7 @@ export default function AccountPage() {
       icon: Package,
       desc: "Your order history will appear here when it is available.",
     },
-    security: {
-      title: "Account security",
-      icon: ShieldCheck,
-      desc: "Security settings are being prepared by the account security team.",
-    },
+
     support: {
       title: "Customer support",
       icon: Headset,
@@ -389,6 +387,9 @@ export default function AccountPage() {
         </div>
         <div className="accountDesktop">{sidebar}</div>
         <div className="accountContent">
+          {section === "security" && (
+            <AccountSecurity accountId={account.data.id} />
+          )}
           {section === "overview" && (
             <>
               <div className="accountHero">

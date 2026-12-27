@@ -31,22 +31,30 @@ export async function notify(
   });
 }
 
-export async function confirmDelete(text: string) {
+export function confirmDelete(text: string) {
+  return confirmAction("Confirm deletion", text, "Delete", true);
+}
+export async function confirmAction(
+  titleText: string,
+  text: string,
+  confirmButtonText: string,
+  destructive = false,
+) {
   if (confirming) return false;
   const source = document.activeElement;
   confirming = true;
   try {
     const Swal = await loadAlerts();
     const result = await Swal.fire({
-      titleText: "Confirm deletion",
+      titleText,
       text,
       icon: "warning",
       showCancelButton: true,
-      confirmButtonText: "Delete",
+      confirmButtonText,
       cancelButtonText: "Cancel",
       focusCancel: true,
-      confirmButtonColor: "#a33229",
-      cancelButtonColor: "#164E35",
+      confirmButtonColor: destructive ? "#a33229" : "#164E35",
+      cancelButtonColor: destructive ? "#164E35" : "#53675a",
       animation: false,
       returnFocus: false,
     });

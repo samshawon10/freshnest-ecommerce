@@ -1,3 +1,5 @@
+import { bcryptCost, type SessionService } from "./sessions.js";
+import { passwordChange, type SecurityMethods } from "@freshnest/shared";
 import {
   Router,
   type Request,
@@ -9,7 +11,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { login, registration, type Profile } from "@freshnest/shared";
-import { User, Session } from "../../models.js";
+import { User } from "../../models.js";
 import {
   activeSession,
   ApiError,
@@ -21,13 +23,13 @@ import {
 } from "../../security.js";
 import { configured, begin, finish, attemptMs } from "./google.js";
 
-const dummy = bcrypt.hash(randomUUID(), 12);
+const dummy = bcrypt.hash(randomUUID(), bcryptCost);
 const empty = z.strictObject({});
 type Account = InstanceType<typeof User>;
 function profile(user: Account): Profile {
   return { id: user.id, name: user.name, email: user.email, role: user.role! };
 }
-export function authentication(c: Config) {
+export function authentication(c: Config, sessions: SessionService) {
   const router = Router();
   const cookie = cookieOptions(c);
   const flowCookie = {
@@ -48,7 +50,7 @@ export function authentication(c: Config) {
   });
   async function establish(req: Request, res: Response, user: Account) {
     const old = await activeSession(c, req.cookies.session);
-    if (old) await Session.deleteOne({ _id: old.sessionId });
+    if (old) await sessions.logout(old);
     res.cookie(
       "session",
       await issueToken(c, user.id, user.sessionVersion),
@@ -70,7 +72,7 @@ export function authentication(c: Config) {
         email,
         name,
         role: "customer",
-        passwordHash: await bcrypt.hash(password, 12),
+        passwordHash: await bcrypt.hash(password, bcryptCost),
       });
       await establish(req, res, user);
       res.status(201).json({ data: profile(user) });
@@ -96,17 +98,54 @@ export function authentication(c: Config) {
   );
   router.post("/auth/logout", validate(empty), async (req, res) => {
     const current = await activeSession(c, req.cookies.session);
-    if (current)
-      await Session.deleteOne({ _id: current.sessionId, user: current.id });
-    res.clearCookie("session", {
-      path: "/",
-      httpOnly: true,
-      sameSite: cookie.sameSite,
-      secure: cookie.secure,
-    });
+    if (current) await sessions.logout(current);
+    clearSession(res);
     if (!current) throw new ApiError(401, "UNAUTHORIZED");
     res.json({ data: { ok: true } });
   });
+  function clearSession(res: Response) {
+    const { path, httpOnly, sameSite, secure } = cookie;
+    res.clearCookie("session", { path, httpOnly, sameSite, secure });
+  }
+  const customer = authorize(c, "customer");
+  router.get(
+    "/auth/security",
+    customer,
+    validate(empty, "query"),
+    async (_req, res) => {
+      const { id, version } = res.locals.user;
+      const account = await User.findOne({
+        _id: id,
+        active: true,
+        sessionVersion: version,
+        role: "customer",
+      }).select("+passwordHash +googleSub");
+      if (!account) throw new ApiError(401, "UNAUTHORIZED");
+      res.json({
+        data: {
+          localPassword: !!account.passwordHash,
+          google: !!account.googleSub,
+        } satisfies SecurityMethods,
+      });
+    },
+  );
+  router.post(
+    "/auth/password/change",
+    customer,
+    rateLimit({
+      windowMs: 900000,
+      limit: 5,
+      keyGenerator: (_req, res) => res.locals.user.id,
+      handler: limited,
+    }),
+    validate(empty, "query"),
+    validate(passwordChange),
+    async (_req, res) => {
+      await sessions.changePassword(res.locals.user, res.locals.body);
+      clearSession(res);
+      res.json({ data: { ok: true } });
+    },
+  );
   const showProfile: RequestHandler = async (_req, res) => {
     const user = await User.findOne({ _id: res.locals.user.id, active: true });
     if (!user) throw new ApiError(401, "UNAUTHORIZED");
