@@ -266,40 +266,49 @@ function Metrics({ data: d }: { data: AdminSummary }) {
         <section className="sheet">
           <h3>Recent orders</h3>
           {d.recent.length ? (
-            <table>
-              <thead>
-                <tr>
-                  <th>Order</th>
-                  <th>Date</th>
-                  <th>Status</th>
-                  <th>Order total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.recent.map((r) => (
-                  <tr key={r.id}>
-                    <td title={r.id}>
-                      #{r.id.slice(-6).toUpperCase()}
-                      <small>{r.method === "cod" ? "COD" : "Online"}</small>
-                    </td>
-                    <td>
-                      {new Date(r.createdAt).toLocaleDateString("en-GB", {
-                        timeZone,
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </td>
-                    <td>
-                      <span className={"pill " + r.status}>{r.status}</span>
-                    </td>
-                    <td>
-                      {formatBDT(r.total)}
-                      <small>{r.settled ? "Collected" : "Not collected"}</small>
-                    </td>
+            <div
+              className="orderTable"
+              role="region"
+              aria-label="Recent orders"
+              tabIndex={0}
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th>Order</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Order total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {d.recent.map((r) => (
+                    <tr key={r.id}>
+                      <td title={r.id}>
+                        #{r.id.slice(-6).toUpperCase()}
+                        <small>{r.method === "cod" ? "COD" : "Online"}</small>
+                      </td>
+                      <td>
+                        {new Date(r.createdAt).toLocaleDateString("en-GB", {
+                          timeZone,
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </td>
+                      <td>
+                        <span className={"pill " + r.status}>{r.status}</span>
+                      </td>
+                      <td>
+                        {formatBDT(r.total)}
+                        <small>
+                          {r.settled ? "Collected" : "Not collected"}
+                        </small>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <Empty>No orders have been placed in this period.</Empty>
           )}

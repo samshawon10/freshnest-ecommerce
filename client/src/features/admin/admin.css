@@ -116,20 +116,7 @@
 .adm.compact .rail nav {
   margin-top: 16px;
 }
-.drawer {
-  inset: 0 auto 0 0;
-  max-height: 100dvh;
-  width: min(300px, 92vw);
-  margin: 0;
-}
-.drawer::backdrop {
-  background: #112c2270;
-}
-.drawer > button {
-  position: absolute;
-  right: 14px;
-  top: 26px;
-}
+
 .adm .drawerToggle {
   display: none;
 }
@@ -666,5 +653,64 @@
   .adm * {
     transition: none !important;
     animation: none !important;
+  }
+}
+
+.adm .drawerToggle span {
+  display: none;
+}
+.adm .rail {
+  box-shadow: 4px 0 20px #164e3505;
+}
+
+.adm nav a.active {
+  box-shadow: 0 3px 10px #164e351c;
+}
+.adm .metrics strong,
+.adm .chartAmount,
+.adm table {
+  font-variant-numeric: tabular-nums;
+}
+.adm .sheet {
+  box-shadow: 0 5px 16px #164e3506;
+}
+.adm .sheet h3 {
+  letter-spacing: -0.025em;
+}
+.adm .plot {
+  min-width: 0;
+  margin-block: 1.25rem;
+}
+.adm th {
+  color: var(--sub);
+  font-size: 0.75rem;
+  background: #f5f8f4;
+}
+.adm tbody tr:hover {
+  background: #f7faf5;
+}
+.adm .adminTop h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .adm .metrics article > div {
+    gap: 0.5rem;
+  }
+  .adm .sheetHead {
+    flex-wrap: wrap;
+  }
+  .adm .analytics,
+  .adm .metrics {
+    min-width: 0;
+  }
+  .adm .orderTable {
+    overflow-x: auto;
+  }
+  .adm .sheet table {
+    min-width: 23rem;
+  }
+  .adm .sheet {
+    border-radius: 14px;
   }
 }

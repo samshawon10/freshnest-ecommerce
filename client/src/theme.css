@@ -33,3 +33,45 @@
   width: min(80rem, 100% - 2 * clamp(1rem, 4vw, 3rem));
   margin-inline: auto;
 }
+
+body.drawerOpen {
+  overflow: hidden;
+}
+.drawer {
+  inset: 0 auto 0 0;
+  max-height: 100dvh;
+  height: 100dvh;
+  width: min(310px, 92vw);
+  margin: 0;
+  overscroll-behavior: contain;
+}
+.drawer::backdrop {
+  background: #112c2270;
+}
+.drawer > button:first-child {
+  position: absolute;
+  top: 1rem;
+  right: 0.75rem;
+  padding: 0.55rem;
+  border-radius: 50%;
+  color: var(--color-forest);
+  background: var(--color-cream);
+}
+
+body .swal2-popup {
+  border-radius: 1.15rem;
+  color: var(--color-ink);
+  font-family: inherit;
+}
+body .swal2-popup.swal2-toast {
+  border: 1px solid #dce8de;
+  pointer-events: none;
+  box-shadow: var(--shadow-panel);
+}
+body .swal2-toast .swal2-title {
+  font-size: 0.92rem;
+}
+body .swal2-actions button {
+  border-radius: 0.75rem;
+  min-height: 44px;
+}

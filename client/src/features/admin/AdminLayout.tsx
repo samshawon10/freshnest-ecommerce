@@ -1,3 +1,4 @@
+import { Drawer } from "../../Drawer";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Link, NavLink, Navigate, useLocation } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -8,7 +9,6 @@ import {
   Headset,
   Layers,
   LogOut,
-  Menu,
   Package,
   PanelLeft,
   ReceiptText,
@@ -16,7 +16,6 @@ import {
   TicketPercent,
   UserRound,
   WalletCards,
-  X,
 } from "lucide-react";
 import { AuthPage, useAccount, signOut } from "../auth/AuthPage";
 import { Brand } from "../home/Store";
@@ -63,7 +62,7 @@ export const sections: Section[] = [
     group: "Service",
   },
 ];
-function Navigation({ close }: { close: () => void }) {
+function Navigation() {
   return (
     <>
       <Brand />
@@ -72,7 +71,6 @@ function Navigation({ close }: { close: () => void }) {
           <div key={path}>
             {group !== sections[i - 1]?.group && <small>{group}</small>}
             <NavLink
-              onClick={close}
               title={title}
               aria-label={title}
               to={"/admin" + (path ? "/" + path : "")}
@@ -99,15 +97,13 @@ export default function AdminLayout() {
     [open, setOpen] = useState(false),
     [signingOut, setSigningOut] = useState(false),
     [error, setError] = useState(false);
-  const drawer = useRef<HTMLDialogElement>(null),
-    menu = useRef<HTMLDivElement>(null),
+  const menu = useRef<HTMLDivElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
   const current =
     pathname === "/admin/profile"
       ? { title: "Account", Page: AuthPage }
       : sections.find((s) => s.path === pathname.split("/").slice(2).join("/"));
   useEffect(() => {
-    drawer.current?.close();
     setOpen(false);
     window.scrollTo(0, 0);
   }, [pathname]);
@@ -151,17 +147,9 @@ export default function AdminLayout() {
         Skip to workspace
       </a>
       <aside className="rail">
-        <Navigation close={() => {}} />
+        <Navigation />
       </aside>
-      <dialog ref={drawer} aria-label="Admin navigation" className="drawer">
-        <button
-          aria-label="Close navigation"
-          onClick={() => drawer.current?.close()}
-        >
-          <X />
-        </button>
-        <Navigation close={() => drawer.current?.close()} />
-      </dialog>
+
       <div className="workspace">
         <header className="adminTop">
           <button
@@ -172,13 +160,9 @@ export default function AdminLayout() {
           >
             <PanelLeft size={20} />
           </button>
-          <button
-            className="drawerToggle"
-            aria-label="Open navigation"
-            onClick={() => drawer.current?.showModal()}
-          >
-            <Menu />
-          </button>
+          <Drawer label="Admin navigation" breakpoint={1060}>
+            <Navigation />
+          </Drawer>
           <h1>{title === "Overview" ? "Dashboard" : title}</h1>
           <div className="identity" ref={menu}>
             <button

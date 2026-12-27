@@ -1,3 +1,6 @@
+import { categoryOptions, productOptions, type Product } from "./queries";
+import { catalogQuery, type CategoryDTO as Category } from "@freshnest/shared";
+import { notify, confirmDelete } from "../../feedback";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,26 +29,7 @@ import "./catalog-extra.css";
 import "./catalog-interactions.css";
 import "./catalog-responsive-fix.css";
 
-type Product = {
-  id: string;
-  name: string;
-  slug: string;
-  categoryId: string;
-  category?: { id: string; name: string; slug: string } | null;
-  unit: string;
-  size: number;
-  price: number;
-  discount: number;
-  stock: number;
-  image: string;
-  images?: string[];
-  description?: string;
-  effectivePrice?: number;
-  averageRating?: number;
-  reviewCount?: number;
-  ratingDistribution?: Record<string, number>;
-};
-type Category = { id: string; name: string; slug: string };
+
 type Review = {
   id: string;
   rating: number;
@@ -82,7 +66,11 @@ function ProductCard({ p, remove = false }: { p: Product; remove?: boolean }) {
   const cache = useQueryClient();
   const wish = useMutation({
     mutationFn: () => api<void>(`wishlist/${p.id}`, remove ? "DELETE" : "PUT"),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["wishlist"] }),
+    onError: () => notify("Wishlist could not be updated.", "warning"),
+    onSuccess: () => {
+      notify(remove ? "Removed from wishlist." : "Saved to wishlist.");
+      return cache.invalidateQueries({ queryKey: ["wishlist"] });
+    },
   });
   return (
     <article className="catalogCard">
@@ -114,9 +102,7 @@ function ProductCard({ p, remove = false }: { p: Product; remove?: boolean }) {
         </button>
       </div>
       <small>P04 cart connection is pending.</small>
-      {wish.isSuccess && (
-        <Notice>{remove ? "Removed from" : "Saved to"} wishlist.</Notice>
-      )}
+
       {wish.isError && (
         <Notice error>Sign in as a customer to update your wishlist.</Notice>
       )}
@@ -215,6 +201,9 @@ export function Discovery() {
   const location = useLocation(),
     navigate = useNavigate();
   const params = new URLSearchParams(location.search);
+  for (const key of [...params.keys()]) {
+    if (!Object.hasOwn(catalogQuery.shape, key)) params.delete(key);
+  }
   const current: Filters = Object.fromEntries(
     filterKeys.map((k) => [k, params.get(k) ?? blankFilters[k]]),
   ) as Filters;
@@ -224,13 +213,10 @@ export function Discovery() {
   const dialog = useRef<HTMLDialogElement>(null),
     trigger = useRef<HTMLButtonElement>(null);
   const query = params.get("q") ?? "";
-  const categories = useQuery({
-    queryKey: ["catalog", "categories"],
-    queryFn: () => read<Category[]>("categories"),
-  });
+  const categories = useQuery(categoryOptions);
   const products = useQuery({
-    queryKey: ["catalog", "products", location.search],
-    queryFn: () => read<Product[]>(`products${location.search}`),
+    queryKey: ["catalog", "products", params.toString()],
+    queryFn: () => read<Product[]>(`products?${params}`),
   });
   const data = products.data as any;
   useEffect(() => {
@@ -427,10 +413,7 @@ export function ProductDetails() {
     [reviewBody, setReviewBody] = useState(""),
     [rating, setRating] = useState(5),
     [editing, setEditing] = useState<string | null>(null);
-  const q = useQuery({
-    queryKey: ["catalog", "product", slug],
-    queryFn: () => read<Product>(`products/${encodeURIComponent(slug)}`),
-  });
+  const q = useQuery(productOptions(slug));
   const p = q.data?.data;
   const account = useAccount();
   const reviews = useQuery({
@@ -447,7 +430,11 @@ export function ProductDetails() {
   });
   const wish = useMutation({
     mutationFn: () => api<void>(`wishlist/${p?.id}`, "PUT"),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ["wishlist"] }),
+    onError: () => notify("Wishlist could not be updated.", "warning"),
+    onSuccess: () => {
+      notify("Saved to wishlist.");
+      return cache.invalidateQueries({ queryKey: ["wishlist"] });
+    },
   });
   const eligible = useQuery({
     queryKey: ["orders", "review-eligible", p?.id],
@@ -465,7 +452,9 @@ export function ProductDetails() {
         body: reviewBody,
         orderId,
       }),
+    onError: () => notify("Review change failed.", "error"),
     onSuccess: () => {
+      notify("Review saved.");
       setReviewBody("");
       setEditing(null);
       void cache.invalidateQueries({ queryKey: ["reviews", slug] });
@@ -475,7 +464,9 @@ export function ProductDetails() {
   const reviewDelete = useMutation({
     mutationFn: (_id: string) =>
       api<void>(`products/${p?.id}/review`, "DELETE"),
+    onError: () => notify("Review change failed.", "error"),
     onSuccess: () => {
+      notify("Your review was deleted.");
       void cache.invalidateQueries({ queryKey: ["reviews", slug] });
       void cache.invalidateQueries({ queryKey: ["catalog", "product", slug] });
     },
@@ -555,7 +546,7 @@ export function ProductDetails() {
             </Button>
           </div>
           <Notice>P04 cart connection is pending.</Notice>
-          {wish.isSuccess && <Notice>Saved to wishlist.</Notice>}
+
           {wish.isError && (
             <Notice error>Sign in as a customer to save this product.</Notice>
           )}
@@ -576,7 +567,7 @@ export function ProductDetails() {
               className="reviewForm"
               onSubmit={(e) => {
                 e.preventDefault();
-                reviewWrite.mutate();
+                if (!reviewWrite.isPending) reviewWrite.mutate();
               }}
             >
               <h3>{editing ? "Edit your review" : "Write a review"}</h3>
@@ -646,7 +637,7 @@ export function ProductDetails() {
                   again.
                 </Notice>
               )}
-              {reviewWrite.isSuccess && <Notice>Review saved.</Notice>}
+
               <div className="reviewFormActions">
                 <Button
                   type="submit"
@@ -690,9 +681,9 @@ export function ProductDetails() {
                     <Button onClick={() => startEdit(r)}>Edit review</Button>
                     <Button
                       disabled={reviewDelete.isPending}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(
+                          await confirmDelete(
                             "Delete your review? This cannot be undone.",
                           )
                         )
@@ -708,7 +699,7 @@ export function ProductDetails() {
           ) : (
             <Empty>No reviews yet.</Empty>
           )}
-          {reviewDelete.isSuccess && <Notice>Your review was deleted.</Notice>}
+
           {reviewDelete.isError && (
             <Notice error>Your review could not be deleted. Try again.</Notice>
           )}
